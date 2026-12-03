@@ -25,32 +25,26 @@ public class SidedInvHandler implements IItemHandler {
 
     @Override
     public @NotNull ItemStack getStackInSlot(int slot) {
-        return slot >= 0 && slot < getSlots() ? container.getItem(slot) : ItemStack.EMPTY;
+        return isExposed(slot) ? container.getItem(slot) : ItemStack.EMPTY;
     }
 
     @Override
     public @NotNull ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
-        if (stack.isEmpty() || isInvalidSlot(slot, true)) {
-            return stack;
-        }
-
-        if (!container.canPlaceItem(slot, stack)) {
+        if (stack.isEmpty() || !canInsert(slot, stack)) {
             return stack;
         }
 
         ItemStack existing = container.getItem(slot);
-        int limit = Math.min(container.getMaxStackSize(), stack.getMaxStackSize());
-        if (!existing.isEmpty()) {
-            if (!ItemStack.isSameItemSameComponents(existing, stack)) {
-                return stack;
-            }
-            limit -= existing.getCount();
-        }
-        if (limit <= 0) {
+        if (!existing.isEmpty() && !ItemStack.isSameItemSameComponents(existing, stack)) {
             return stack;
         }
 
-        int toInsert = Math.min(limit, stack.getCount());
+        int room = Math.min(getSlotLimit(slot), stack.getMaxStackSize()) - existing.getCount();
+        if (room <= 0) {
+            return stack;
+        }
+
+        int toInsert = Math.min(room, stack.getCount());
         if (!simulate) {
             if (existing.isEmpty()) {
                 container.setItem(slot, stack.copyWithCount(toInsert));
@@ -65,7 +59,7 @@ public class SidedInvHandler implements IItemHandler {
 
     @Override
     public @NotNull ItemStack extractItem(int slot, int amount, boolean simulate) {
-        if (amount <= 0 || isInvalidSlot(slot, false)) {
+        if (amount <= 0 || !canExtract(slot)) {
             return ItemStack.EMPTY;
         }
 
@@ -89,25 +83,73 @@ public class SidedInvHandler implements IItemHandler {
 
     @Override
     public int getSlotLimit(int slot) {
-        return container.getMaxStackSize();
+        ItemStack existing = container.getItem(slot);
+        if (existing.isEmpty()) {
+            return container.getMaxStackSize();
+        }
+        return Math.min(container.getMaxStackSize(), existing.getMaxStackSize());
     }
 
     @Override
     public boolean isItemValid(int slot, @NotNull ItemStack stack) {
-        return slot >= 0 && slot < getSlots() && container.canPlaceItem(slot, stack);
+        return !stack.isEmpty() && canInsert(slot, stack);
     }
 
-    private boolean isInvalidSlot(int slot, boolean insert) {
+    private boolean canInsert(int slot, ItemStack stack) {
+        if (!isExposed(slot) || !container.canPlaceItem(slot, stack)) {
+            return false;
+        }
         if (side != null) {
-            for (int allowed : container.getSlotsForFace(side)) {
-                if (allowed == slot) {
-                    if (insert) {
-                        return !container.canPlaceItemThroughFace(slot, container.getItem(slot), side);
-                    }
-                    return !container.canTakeItemThroughFace(slot, container.getItem(slot), side);
-                }
+            return container.canPlaceItemThroughFace(slot, stack, side);
+        }
+        for (Direction direction : Direction.values()) {
+            if (isSlotForFace(slot, direction) && container.canPlaceItemThroughFace(slot, stack, direction)) {
+                return true;
             }
         }
-        return true;
+        return false;
+    }
+
+    private boolean canExtract(int slot) {
+        if (!isExposed(slot)) {
+            return false;
+        }
+        ItemStack existing = container.getItem(slot);
+        if (existing.isEmpty()) {
+            return false;
+        }
+        if (side != null) {
+            return container.canTakeItemThroughFace(slot, existing, side);
+        }
+        for (Direction direction : Direction.values()) {
+            if (isSlotForFace(slot, direction) && container.canTakeItemThroughFace(slot, existing, direction)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean isExposed(int slot) {
+        if (slot < 0 || slot >= getSlots()) {
+            return false;
+        }
+        if (side != null) {
+            return isSlotForFace(slot, side);
+        }
+        for (Direction direction : Direction.values()) {
+            if (isSlotForFace(slot, direction)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean isSlotForFace(int slot, Direction direction) {
+        for (int exposed : container.getSlotsForFace(direction)) {
+            if (exposed == slot) {
+                return true;
+            }
+        }
+        return false;
     }
 }

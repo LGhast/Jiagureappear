@@ -6,6 +6,7 @@ import net.lghast.jiagu.common.content.blockentity.EruditeWenchangAltarBlockEnti
 import net.lghast.jiagu.network.IdiomCollectedPayload;
 import net.lghast.jiagu.register.system.ModAttachments;
 import net.lghast.jiagu.register.system.ModTags;
+import net.lghast.jiagu.utils.ModUtils;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
@@ -81,14 +82,16 @@ public class EruditeWenchangAltarBlock extends BaseEntityBlock {
     @Override
     protected @NotNull InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult result) {
         if (level.getBlockEntity(pos) instanceof EruditeWenchangAltarBlockEntity blockEntity) {
+            if (level.isClientSide) {
+                return InteractionResult.SUCCESS;
+            }
+
             ItemStack heldItem = player.getMainHandItem();
             int itemCount = state.getValue(ITEM_COUNT);
 
             if (player.isCrouching()) {
                 if (itemCount > 0) {
-                    if (!level.isClientSide) {
-                        blockEntity.dropAllItems(level, pos);
-                    }
+                    blockEntity.dropAllItems(level, pos);
                     level.setBlock(pos, state.setValue(ITEM_COUNT, 0), 3);
                     return InteractionResult.sidedSuccess(level.isClientSide());
                 }
@@ -138,14 +141,14 @@ public class EruditeWenchangAltarBlock extends BaseEntityBlock {
 
     @Override
     public void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean isMoving) {
-        if (!state.is(newState.getBlock())) {
+        if (!state.is(newState.getBlock()) && !level.isClientSide) {
             BlockEntity be = level.getBlockEntity(pos);
             if (be instanceof EruditeWenchangAltarBlockEntity blockEntity) {
                 blockEntity.dropAllItems(level, pos);
                 blockEntity.setRemoved();
             }
-            super.onRemove(state, level, pos, newState, isMoving);
         }
+        super.onRemove(state, level, pos, newState, isMoving);
     }
 
     @Nullable
@@ -168,14 +171,7 @@ public class EruditeWenchangAltarBlock extends BaseEntityBlock {
     @Override
     protected int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos) {
         if (level.getBlockEntity(pos) instanceof EruditeWenchangAltarBlockEntity) {
-            int itemCount = state.getValue(ITEM_COUNT);
-            return switch (itemCount){
-                case 0 -> 0;
-                case 1 -> 4;
-                case 2 -> 8;
-                case 3 -> 12;
-                default -> 16;
-            };
+            return ModUtils.analogOutput(state.getValue(ITEM_COUNT), 4);
         }
         return 0;
     }

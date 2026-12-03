@@ -15,6 +15,7 @@ import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ItemContainerContents;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import javax.annotation.ParametersAreNonnullByDefault;
 import java.util.ArrayList;
@@ -63,25 +64,53 @@ public class PrescriptionMenu extends AbstractContainerMenu {
     }
 
     private void loadFromItemStack() {
-        ItemContainerContents containerContents = userStack.get(DataComponents.CONTAINER);
-        if (containerContents != null) {
-            for (int i = 0; i < Math.min(containerContents.getSlots(), SLOT_COUNT); i++) {
-                ItemStack stack = containerContents.getStackInSlot(i);
-                if (!stack.isEmpty()) {
-                    prescriptionContainer.setItem(i, stack);
-                }
-            }
+        if (userStack.isEmpty()) {
+            return;
         }
+        ItemContainerContents containerContents = userStack.get(DataComponents.CONTAINER);
+        if (containerContents == null) {
+            return;
+        }
+        for (int i = 0; i < Math.min(containerContents.getSlots(), SLOT_COUNT); i++) {
+            prescriptionContainer.setItem(i, containerContents.getStackInSlot(i).copy());
+        }
+        userStack.set(DataComponents.CONTAINER, ItemContainerContents.EMPTY);
     }
 
-    public void saveToItemStack() {
+    public void saveToItemStack(ItemStack target) {
         List<ItemStack> items = new ArrayList<>();
         for (int i = 0; i < SLOT_COUNT; i++) {
             items.add(prescriptionContainer.getItem(i).copy());
         }
+        target.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(items));
+    }
 
-        ItemContainerContents containerContents = ItemContainerContents.fromItems(items);
-        userStack.set(DataComponents.CONTAINER, containerContents);
+    @Nullable
+    private ItemStack findHolder(Player player) {
+        if (userStack.isEmpty()) {
+            return null;
+        }
+        Inventory inventory = player.getInventory();
+        for (int i = 0; i < inventory.getContainerSize(); i++) {
+            if (inventory.getItem(i) == userStack) {
+                return userStack;
+            }
+        }
+        return null;
+    }
+
+    private void returnContentsToPlayer(Player player) {
+        for (int i = 0; i < SLOT_COUNT; i++) {
+            ItemStack stack = prescriptionContainer.removeItemNoUpdate(i);
+            if (stack.isEmpty()) {
+                continue;
+            }
+            if (player.isAlive()) {
+                player.getInventory().placeItemBackInInventory(stack);
+            } else {
+                player.drop(stack, false);
+            }
+        }
     }
 
     @Override
@@ -125,8 +154,16 @@ public class PrescriptionMenu extends AbstractContainerMenu {
     @Override
     public void removed(Player player) {
         super.removed(player);
-        if (!player.level().isClientSide) {
-            saveToItemStack();
+        if (player.level().isClientSide) {
+            return;
+        }
+
+        ItemStack holder = findHolder(player);
+        if (holder != null) {
+            saveToItemStack(holder);
+            player.getInventory().setChanged();
+        } else {
+            returnContentsToPlayer(player);
         }
     }
 }

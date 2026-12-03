@@ -1,5 +1,6 @@
 package net.lghast.jiagu.network;
 
+import net.lghast.jiagu.common.content.blockentity.YaowangGourdBlockEntity;
 import net.lghast.jiagu.common.system.advancement.YaowangTrigger;
 import net.lghast.jiagu.common.system.menu.YaowangGourdMenu;
 import net.minecraft.core.BlockPos;
@@ -29,17 +30,26 @@ public record CraftPrescriptionPayload(BlockPos pos) implements CustomPacketPayl
 
     public static void handle(CraftPrescriptionPayload payload, IPayloadContext context) {
         context.enqueueWork(() -> {
-            if (context.player() instanceof ServerPlayer player) {
-                if (player.containerMenu instanceof YaowangGourdMenu menu) {
-                    if (!player.containerMenu.getCarried().isEmpty()) {
-                        return;
-                    }
-                    ItemStack result = menu.getBlockEntity().craftPrescription();
-                    if (!result.isEmpty()) {
-                        player.containerMenu.setCarried(result);
-                        YaowangTrigger.TRIGGER.get().trigger(player);
-                    }
-                }
+            if (!(context.player() instanceof ServerPlayer player)) {
+                return;
+            }
+            if (!(player.containerMenu instanceof YaowangGourdMenu menu)) {
+                return;
+            }
+            if (!menu.stillValid(player)) {
+                return;
+            }
+            YaowangGourdBlockEntity blockEntity = menu.getBlockEntity();
+            if (blockEntity.isRemoved() || !blockEntity.getBlockPos().equals(payload.pos())) {
+                return;
+            }
+            if (!player.containerMenu.getCarried().isEmpty()) {
+                return;
+            }
+            ItemStack result = blockEntity.craftPrescription();
+            if (!result.isEmpty()) {
+                player.containerMenu.setCarried(result);
+                YaowangTrigger.TRIGGER.get().trigger(player);
             }
         });
     }

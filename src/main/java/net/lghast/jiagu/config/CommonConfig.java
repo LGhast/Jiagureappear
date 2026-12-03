@@ -165,7 +165,6 @@ public class CommonConfig {
 
         BUILDER.pop();
 
-
         BUILDER.push("紫晶铭刻 Amethyst Inscriptions");
 
         BUILDER.push(" 燚 Yi-Conflagrant");

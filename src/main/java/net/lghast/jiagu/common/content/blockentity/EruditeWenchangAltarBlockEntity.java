@@ -142,6 +142,7 @@ public class EruditeWenchangAltarBlockEntity extends BlockEntity {
                         state.setValue(EruditeWenchangAltarBlock.ITEM_COUNT, count),
                         Block.UPDATE_CLIENTS);
             }
+            level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), Block.UPDATE_CLIENTS);
         }
     }
 
@@ -153,6 +154,7 @@ public class EruditeWenchangAltarBlockEntity extends BlockEntity {
     @Override
     protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.loadAdditional(tag, registries);
+        Arrays.fill(items, ItemStack.EMPTY);
         ContainerHelper.loadAllItems(tag, NonNullList.of(ItemStack.EMPTY, items), registries);
     }
 

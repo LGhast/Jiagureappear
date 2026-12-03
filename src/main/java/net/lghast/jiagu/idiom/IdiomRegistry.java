@@ -22,6 +22,13 @@ public class IdiomRegistry {
         return IDIOMS;
     }
 
+    public static void applyData(Map<String, IdiomInfo> idioms) {
+        synchronized (IdiomRegistry.class) {
+            IDIOMS.clear();
+            IDIOMS.putAll(idioms);
+        }
+    }
+
     public static IdiomInfo getById(String id) {
         return IDIOMS.get(id);
     }

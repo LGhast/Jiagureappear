@@ -3,10 +3,12 @@ package net.lghast.jiagu;
 import net.lghast.jiagu.client.misc.ModItemProperties;
 import net.lghast.jiagu.client.particle.ModParticles;
 import net.lghast.jiagu.client.render.ModRenders;
+import net.lghast.jiagu.common.system.data.JiaguDataSource;
 import net.lghast.jiagu.config.ClientConfig;
 import net.lghast.jiagu.config.CommonConfig;
 import net.lghast.jiagu.register.content.*;
 import net.lghast.jiagu.register.system.*;
+import net.minecraft.client.Minecraft;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
@@ -42,6 +44,7 @@ public class JiaguReappear {
 
     public void onClientSetup(FMLClientSetupEvent event){
         event.enqueueWork(()->{
+            JiaguDataSource.setFallbackResourceManager(Minecraft.getInstance().getResourceManager());
             ModItemProperties.register();
             ModRenders.register();
         });

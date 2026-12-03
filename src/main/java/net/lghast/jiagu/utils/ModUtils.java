@@ -148,7 +148,14 @@ public class ModUtils {
         list.sort(Comparator.comparing(ResourceLocation::getPath));
     }
 
-    public static boolean isModLoaded(String modId) {
-        return ModList.get().isLoaded(modId);
+    public static int analogOutput(int filled, int slots) {
+        if (filled <= 0 || slots <= 0) {
+            return 0;
+        }
+        return Math.min(15, Math.round(15.0F * filled / slots));
+    }
+
+    public static boolean isModUnloaded(String modId) {
+        return !ModList.get().isLoaded(modId);
     }
 }

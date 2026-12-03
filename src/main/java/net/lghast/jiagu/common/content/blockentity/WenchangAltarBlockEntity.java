@@ -50,6 +50,7 @@ public class WenchangAltarBlockEntity extends BlockEntity {
     @Override
     protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.loadAdditional(tag, registries);
+        item = ItemStack.EMPTY;
         if (tag.contains("Item", Tag.TAG_COMPOUND)) {
             item = ItemStack.parse(registries, tag.getCompound("Item")).orElse(ItemStack.EMPTY);
         }

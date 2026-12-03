@@ -1,10 +1,9 @@
 package net.lghast.jiagu.common.system.menu;
 
 import net.lghast.jiagu.character.CharacterInfo;
-import net.lghast.jiagu.character.CharacterStructure;
+import net.lghast.jiagu.character.CharacterResolver;
 import net.lghast.jiagu.common.content.item.CharacterItem;
 import net.lghast.jiagu.common.system.advancement.DisassembleTrigger;
-import net.lghast.jiagu.config.CommonConfig;
 import net.lghast.jiagu.register.content.ModItems;
 import net.lghast.jiagu.register.system.ModMenus;
 import net.minecraft.server.level.ServerPlayer;
@@ -160,7 +159,7 @@ public class CharacterCrafterMenu extends AbstractContainerMenu {
                         this.craftContainer.setItem(OUTPUT_START + i, ItemStack.EMPTY);
                     }
                 } else {
-                    List<String> layout = getLayout(inscription, components);
+                    List<String> layout = CharacterResolver.layout(inscription);
                     for (int i = 0; i < OUTPUT_COUNT; i++) {
                         String component = layout.get(i);
                         this.craftContainer.setItem(OUTPUT_START + i,
@@ -175,13 +174,7 @@ public class CharacterCrafterMenu extends AbstractContainerMenu {
 
     @Nullable
     private String findAssemblyMatch() {
-        Set<String> candidates = new LinkedHashSet<>(CharacterInfo.CHARACTER_COMPONENTS.keySet());
-        for (String mapping : CommonConfig.CHARACTER_DISASSEMBLING_MAPPINGS.get()) {
-            String[] parts = mapping.split("=", 2);
-            if (parts.length == 2 && !parts[0].isBlank()) {
-                candidates.add(parts[0]);
-            }
-        }
+        Set<String> candidates = CharacterInfo.disassemblableCharacters();
 
         String best = null;
         int bestSize = -1;
@@ -189,7 +182,7 @@ public class CharacterCrafterMenu extends AbstractContainerMenu {
             List<String> components = CharacterInfo.getComponents(candidate);
             if (components == null || components.isEmpty()) continue;
             if (components.size() <= bestSize) continue;
-            List<String> layout = getLayout(candidate, components);
+            List<String> layout = CharacterResolver.layout(candidate);
             if (matchesGridTranslated(layout)) {
                 best = candidate;
                 bestSize = components.size();
@@ -226,21 +219,6 @@ public class CharacterCrafterMenu extends AbstractContainerMenu {
             }
         }
         return true;
-    }
-
-    private static List<String> getLayout(String inscription, List<String> components) {
-        CharacterStructure structure = CharacterInfo.getStructure(inscription);
-        if (structure != null) {
-            List<String> layout = structure.getComponentList(components);
-            if (layout.size() == 9) return layout;
-        }
-        List<String> layout = new ArrayList<>(Collections.nCopies(9, null));
-        int count = Math.min(components.size(), 3);
-        int startCol = (3 - count) / 2;
-        for (int i = 0; i < count; i++) {
-            layout.set(3 + startCol + i, components.get(i));
-        }
-        return layout;
     }
 
     private static ItemStack createCharacterStack(String inscription) {

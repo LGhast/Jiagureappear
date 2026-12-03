@@ -19,12 +19,6 @@ public class NetworkRegistry {
         );
 
         registrar.playToServer(
-                JiaguInfoSearchPayload.TYPE,
-                JiaguInfoSearchPayload.STREAM_CODEC,
-                JiaguInfoSearchPayload::handle
-        );
-
-        registrar.playToServer(
                 CraftPrescriptionPayload.TYPE,
                 CraftPrescriptionPayload.STREAM_CODEC,
                 CraftPrescriptionPayload::handle
@@ -40,6 +34,24 @@ public class NetworkRegistry {
                 IdiomCollectedPayload.TYPE,
                 IdiomCollectedPayload.STREAM_CODEC,
                 IdiomCollectedPayload::handle
+        );
+
+        registrar.playToClient(
+                JiaguDataHashPayload.TYPE,
+                JiaguDataHashPayload.STREAM_CODEC,
+                JiaguDataHashPayload::handle
+        );
+
+        registrar.playToServer(
+                RequestJiaguDataPayload.TYPE,
+                RequestJiaguDataPayload.STREAM_CODEC,
+                (payload, context) -> RequestJiaguDataPayload.handle(context)
+        );
+
+        registrar.playToClient(
+                JiaguDataSyncPayload.TYPE,
+                JiaguDataSyncPayload.STREAM_CODEC,
+                JiaguDataSyncPayload::handle
         );
     }
 }

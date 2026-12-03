@@ -1,9 +1,8 @@
 package net.lghast.jiagu.common.content.block;
 
 import com.mojang.serialization.MapCodec;
-import net.lghast.jiagu.common.content.item.PrescriptionItem;
+import net.lghast.jiagu.character.CharacterResolver;
 import net.lghast.jiagu.common.content.item.TaoistTalismanItem;
-import net.lghast.jiagu.common.system.datacomponent.Spell;
 import net.lghast.jiagu.register.content.ModItems;
 import net.lghast.jiagu.common.content.item.CharacterItem;
 import net.lghast.jiagu.client.particle.ModParticles;
@@ -20,7 +19,6 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -96,7 +94,7 @@ public class CangjieDingTripodBlock extends HorizontalDirectionalBlock {
     }
 
     private void normalTransfer(ServerLevel serverLevel, BlockPos pos, Player player,ItemStack mainHandItem,ItemStack offHandItem){
-        String morpherResult = getMorpherResult(mainHandItem);
+        String morpherResult = CharacterResolver.morpherResult(mainHandItem);
         if(morpherResult == null) {
             player.displayClientMessage(Component.translatable("block.jiagureappear.cangjie_ding_tripod.wrong_item"),true);
             return;
@@ -109,18 +107,6 @@ public class CangjieDingTripodBlock extends HorizontalDirectionalBlock {
         }
         spawnParticles(serverLevel, pos);
         serverLevel.playSound(null, pos, SoundEvents.FIRECHARGE_USE, SoundSource.BLOCKS);
-    }
-
-    private String getMorpherResult(ItemStack mainHandItem) {
-        if (mainHandItem.is(ModItems.TAOIST_TALISMAN)) {
-            Spell spell = TaoistTalismanItem.getSpell(mainHandItem);
-            return spell.isEmpty() ? ModUtils.modifyName(mainHandItem) : spell.spellName();
-        } else if (mainHandItem.is(ModItems.PRESCRIPTION)) {
-            MobEffect effect = PrescriptionItem.getEffect(mainHandItem);
-            return effect != null ? ModUtils.modifyName(effect) : ModUtils.modifyName(mainHandItem);
-        } else {
-            return ModUtils.modifyName(mainHandItem);
-        }
     }
 
     private void consumeItems(Player player, ItemStack mainHandItem, ItemStack offHandItem) {

@@ -5,14 +5,12 @@ import net.lghast.jiagu.register.content.ModItems;
 import net.lghast.jiagu.common.content.item.CharacterItem;
 import net.lghast.jiagu.client.particle.ModParticles;
 import net.lghast.jiagu.character.CharacterInfo;
-import net.lghast.jiagu.character.CharacterQuality;
 import net.lghast.jiagu.utils.ModUtils;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
@@ -22,6 +20,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.block.*;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.StateDefinition;
@@ -48,7 +47,6 @@ public class CharacterDisassemblerBlock extends Block {
                 .setValue(FACING, Direction.NORTH)
                 .setValue(ACTIVATED, false));
     }
-
 
     @Override
     protected void neighborChanged(BlockState state, Level level, BlockPos pos, Block neighborBlock, BlockPos neighborPos, boolean isMoving) {
@@ -97,7 +95,7 @@ public class CharacterDisassemblerBlock extends Block {
             if(!player.isCreative()) {
                 itemToDisassemble.shrink(count);
             }
-            serverLevel.playSound(null, pos, getSoundEvents(CharacterItem.getInscription(itemToDisassemble)), SoundSource.BLOCKS);
+            serverLevel.playSound(null, pos, CharacterInfo.getBreakSound(CharacterItem.getInscription(itemToDisassemble)), SoundSource.BLOCKS);
             ModUtils.spawnParticles(serverLevel, ModParticles.JIAGU_PARTICLES.get(),
                     pos.getX()+0.5, pos.getY()+0.7, pos.getZ()+0.5, 0.3, 0.4, 0.3, 10, 0.2);
         }else{
@@ -105,17 +103,6 @@ public class CharacterDisassemblerBlock extends Block {
             ModUtils.spawnParticles(serverLevel, ParticleTypes.SMOKE,
                     pos.getX()+0.5, pos.getY()+0.7, pos.getZ()+0.5, 0.2, 0.4, 0.2, 8, 0.01);
         }
-    }
-
-    private SoundEvent getSoundEvents(String inscription){
-        CharacterQuality quality = CharacterInfo.getQuality(inscription);
-        return switch (quality){
-            case STONE -> SoundEvents.STONE_BREAK;
-            case IRON -> SoundEvents.CHAIN_BREAK;
-            case GOLD -> SoundEvents.METAL_BREAK;
-            case COPPER, RUST -> SoundEvents.COPPER_BREAK;
-            case DIAMOND -> SoundEvents.CALCITE_BREAK;
-        };
     }
 
     @Override
@@ -139,13 +126,19 @@ public class CharacterDisassemblerBlock extends Block {
     }
 
     @Override
+    public @NotNull BlockState rotate(BlockState pState, LevelAccessor pLevel, BlockPos pPos, Rotation pRotation) {
+        return pState.setValue(FACING, pRotation.rotate(pState.getValue(FACING)));
+    }
+
+    @Override
     protected @NotNull BlockState rotate(BlockState pState, Rotation pRotation) {
         return pState.setValue(FACING, pRotation.rotate(pState.getValue(FACING)));
     }
 
     @Override
     protected @NotNull BlockState mirror(BlockState pState, Mirror pMirror) {
-        return pState.rotate(pMirror.getRotation(pState.getValue(FACING)));
+        Rotation rotation = pMirror.getRotation(pState.getValue(FACING));
+        return pState.setValue(FACING, rotation.rotate(pState.getValue(FACING)));
     }
 
     @Override

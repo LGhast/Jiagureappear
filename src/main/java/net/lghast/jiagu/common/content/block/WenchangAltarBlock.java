@@ -77,6 +77,10 @@ public class WenchangAltarBlock extends BaseEntityBlock {
     @Override
     protected @NotNull InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult result) {
         if (level.getBlockEntity(pos) instanceof WenchangAltarBlockEntity blockEntity) {
+            if (level.isClientSide) {
+                return InteractionResult.SUCCESS;
+            }
+
             ItemStack heldItem = player.getMainHandItem();
 
             if (heldItem.isEmpty()) {
@@ -112,12 +116,12 @@ public class WenchangAltarBlock extends BaseEntityBlock {
 
     @Override
     public void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean isMoving) {
-        if (!state.is(newState.getBlock())) {
+        if (!state.is(newState.getBlock()) && !level.isClientSide) {
             if (level.getBlockEntity(pos) instanceof WenchangAltarBlockEntity blockEntity) {
                 Containers.dropItemStack(level, pos.getX(), pos.getY(), pos.getZ(), blockEntity.getItem());
             }
-            super.onRemove(state, level, pos, newState, isMoving);
         }
+        super.onRemove(state, level, pos, newState, isMoving);
     }
 
     @Nullable
@@ -152,11 +156,6 @@ public class WenchangAltarBlock extends BaseEntityBlock {
         String inscription = CharacterItem.getInscription(content);
         CharacterQuality quality = CharacterInfo.getQuality(inscription);
 
-        return switch (quality){
-            case STONE,COPPER -> 2;
-            case IRON -> 5;
-            case GOLD -> 10;
-            case DIAMOND,RUST -> 15;
-        };
+        return quality.comparatorSignal();
     }
 }

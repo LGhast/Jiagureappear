@@ -1,6 +1,7 @@
 package net.lghast.jiagu.lzh;
 
 import net.lghast.jiagu.common.content.item.PrescriptionItem;
+import net.lghast.jiagu.common.system.data.JiaguDataSource;
 import net.lghast.jiagu.config.CommonConfig;
 import net.lghast.jiagu.register.content.ModItems;
 import net.lghast.jiagu.utils.ModUtils;
@@ -18,9 +19,9 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.alchemy.Potion;
 import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.item.enchantment.Enchantment;
-import net.minecraft.world.item.enchantment.ItemEnchantments;
 
 import java.util.*;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Maps items, entities, enchantments, potions and effects to Classical Chinese
@@ -28,117 +29,108 @@ import java.util.*;
  * Data comes from JSON plus config overrides.
  */
 public class LzhMappings {
-    public static final Map<String, String> ITEM_MAP = new HashMap<>();
-    public static final Map<String, String> ENTITY_MAP = new HashMap<>();
-    public static final Map<String, String> ENCHANTMENT_MAP = new HashMap<>();
-    public static final Map<String, String> POTION_MAP = new HashMap<>();
-    public static final Map<String, String> EFFECT_MAP = new HashMap<>();
-    public static final Map<String, String> RECEIVER_MAP = new HashMap<>();
+    private static final Object LOCK = new Object();
 
-    private static final Map<ResourceLocation, String> ITEM_CACHE = new HashMap<>();
-    private static final Map<ResourceLocation, String> ENTITY_CACHE = new HashMap<>();
-    private static final Map<ResourceLocation, String> ENCHANTMENT_CACHE = new HashMap<>();
-    private static final Map<ResourceLocation, String> POTION_CACHE = new HashMap<>();
-    private static final Map<ResourceLocation, String> EFFECT_CACHE = new HashMap<>();
-    private static final Map<ResourceLocation, String> EGG_CACHE = new HashMap<>();
-    private static final Map<ResourceLocation, ResourceLocation> RECEIVER_CACHE = new HashMap<>();
+    private static volatile Map<ResourceLocation, String> itemCache = Map.of();
+    private static volatile Map<ResourceLocation, String> entityCache = Map.of();
+    private static volatile Map<ResourceLocation, String> enchantmentCache = Map.of();
+    private static volatile Map<ResourceLocation, String> potionCache = Map.of();
+    private static volatile Map<ResourceLocation, String> effectCache = Map.of();
+    private static volatile Map<ResourceLocation, String> eggCache = Map.of();
+    private static volatile Map<ResourceLocation, ResourceLocation> receiverCache = Map.of();
 
-    private static boolean initialized = false;
+    private static volatile boolean initialized = false;
+    private static final AtomicInteger REVISION = new AtomicInteger();
 
     public static void initialize() {
-        if (initialized) return;
+        synchronized (LOCK) {
+            if (initialized) return;
 
-        loadJsonMappings();
-        loadConfigMappings();
-        precomputeCaches();
+            Map<JsonLzhLoader.Category, Map<String, String>> loaded = JiaguDataSource.hasSource()
+                    ? JsonLzhLoader.loadAll(JiaguDataSource.files(JiaguDataSource.LZH))
+                    : JsonLzhLoader.loadAll();
+            Map<String, String> receivers = JiaguDataSource.hasSource()
+                    ? JsonReceiverLoader.loadAll(JiaguDataSource.files(JiaguDataSource.RECEIVER))
+                    : JsonReceiverLoader.loadAll();
 
-        initialized = true;
+            apply(loaded, receivers);
+            initialized = true;
+            REVISION.incrementAndGet();
+        }
     }
 
-    private static void loadJsonMappings() {
-        Map<JsonLzhLoader.Category, Map<String, String>> loaded = JsonLzhLoader.loadAll();
-        ITEM_MAP.putAll(loaded.get(JsonLzhLoader.Category.ITEM));
-        ENTITY_MAP.putAll(loaded.get(JsonLzhLoader.Category.ENTITY));
-        ENCHANTMENT_MAP.putAll(loaded.get(JsonLzhLoader.Category.ENCHANTMENT));
-        EFFECT_MAP.putAll(loaded.get(JsonLzhLoader.Category.EFFECT));
-        POTION_MAP.putAll(loaded.get(JsonLzhLoader.Category.POTION));
-
-        RECEIVER_MAP.putAll(JsonReceiverLoader.loadAll());
+    public static void applyData(Map<JsonLzhLoader.Category, Map<String, String>> loaded,
+                                 Map<String, String> loadedReceivers) {
+        synchronized (LOCK) {
+            apply(loaded, loadedReceivers);
+            initialized = true;
+            REVISION.incrementAndGet();
+        }
     }
 
-    /**
-     * Populates the ResourceLocation-keyed caches. Spawn eggs are detected by
-     * the "孳...之卵" affix and stripped into EGG_CACHE for name matching.
-     */
-    private static void precomputeCaches() {
-        ITEM_CACHE.clear();
-        ENTITY_CACHE.clear();
-        ENCHANTMENT_CACHE.clear();
-        POTION_CACHE.clear();
-        EFFECT_CACHE.clear();
-        EGG_CACHE.clear();
-        RECEIVER_CACHE.clear();
+    private static void apply(Map<JsonLzhLoader.Category, Map<String, String>> loaded,
+                              Map<String, String> loadedReceivers) {
+        Map<String, String> items = new HashMap<>(loaded.get(JsonLzhLoader.Category.ITEM));
+        Map<String, String> entities = new HashMap<>(loaded.get(JsonLzhLoader.Category.ENTITY));
+        Map<String, String> enchantments = new HashMap<>(loaded.get(JsonLzhLoader.Category.ENCHANTMENT));
+        Map<String, String> potions = new HashMap<>(loaded.get(JsonLzhLoader.Category.POTION));
+        Map<String, String> effects = new HashMap<>(loaded.get(JsonLzhLoader.Category.EFFECT));
+        Map<String, String> receivers = new HashMap<>(loadedReceivers);
 
-        for (Map.Entry<String, String> entry : ITEM_MAP.entrySet()) {
+        applyConfigMappings(CommonConfig.ITEM_LZH.get(), items);
+        applyConfigMappings(CommonConfig.ENTITY_LZH.get(), entities);
+        applyConfigMappings(CommonConfig.ENCHANTMENT_LZH.get(), enchantments);
+        applyConfigMappings(CommonConfig.EFFECT_LZH.get(), effects);
+        applyConfigMappings(CommonConfig.POTION_LZH.get(), potions);
+        applyConfigMappings(CommonConfig.RECEIVER_MAPPINGS.get(), receivers);
+
+        Map<ResourceLocation, String> itemsById = new HashMap<>();
+        Map<ResourceLocation, String> eggsById = new HashMap<>();
+        for (Map.Entry<String, String> entry : items.entrySet()) {
             ResourceLocation key = ResourceLocation.tryParse(entry.getKey());
-            if (key != null) {
-                ITEM_CACHE.put(key, entry.getValue());
-                if (entry.getValue().startsWith("孳") && entry.getValue().endsWith("之卵")) {
-                    EGG_CACHE.put(key, entry.getValue().replace("孳", "").replace("之卵", ""));
-                }
+            if (key == null) continue;
+            itemsById.put(key, entry.getValue());
+            if (entry.getValue().startsWith("孳") && entry.getValue().endsWith("之卵")) {
+                eggsById.put(key, entry.getValue().replace("孳", "").replace("之卵", ""));
             }
         }
-        for (Map.Entry<String, String> entry : ENTITY_MAP.entrySet()) {
-            ResourceLocation key = ResourceLocation.tryParse(entry.getKey());
-            if (key != null) {
-                ENTITY_CACHE.put(key, entry.getValue());
-            }
-        }
-        for (Map.Entry<String, String> entry : ENCHANTMENT_MAP.entrySet()) {
-            ResourceLocation key = ResourceLocation.tryParse(entry.getKey());
-            if (key != null) {
-                ENCHANTMENT_CACHE.put(key, entry.getValue());
-            }
-        }
-        for (Map.Entry<String, String> entry : POTION_MAP.entrySet()) {
-            ResourceLocation key = ResourceLocation.tryParse(entry.getKey());
-            if (key != null) {
-                POTION_CACHE.put(key, entry.getValue());
-            }
-        }
-        for (Map.Entry<String, String> entry : EFFECT_MAP.entrySet()) {
-            ResourceLocation key = ResourceLocation.tryParse(entry.getKey());
-            if (key != null) {
-                EFFECT_CACHE.put(key, entry.getValue());
-            }
-        }
-        for (Map.Entry<String, String> entry : RECEIVER_MAP.entrySet()) {
+
+        Map<ResourceLocation, ResourceLocation> receiversById = new HashMap<>();
+        for (Map.Entry<String, String> entry : receivers.entrySet()) {
             ResourceLocation key = ResourceLocation.tryParse(entry.getKey());
             ResourceLocation receiver = ResourceLocation.tryParse(entry.getValue());
             if (key != null && receiver != null) {
-                RECEIVER_CACHE.put(key, receiver);
+                receiversById.put(key, receiver);
             }
         }
+
+        itemCache = Collections.unmodifiableMap(itemsById);
+        entityCache = Collections.unmodifiableMap(toIdMap(entities));
+        enchantmentCache = Collections.unmodifiableMap(toIdMap(enchantments));
+        potionCache = Collections.unmodifiableMap(toIdMap(potions));
+        effectCache = Collections.unmodifiableMap(toIdMap(effects));
+        eggCache = Collections.unmodifiableMap(eggsById);
+        receiverCache = Collections.unmodifiableMap(receiversById);
     }
 
-    private static void loadConfigMappings() {
-        for (String mapping : CommonConfig.ITEM_LZH.get()) {
-            parseAndPutMapping(mapping, ITEM_MAP);
+    public static int revision() {
+        return REVISION.get();
+    }
+
+    private static Map<ResourceLocation, String> toIdMap(Map<String, String> source) {
+        Map<ResourceLocation, String> result = new HashMap<>();
+        for (Map.Entry<String, String> entry : source.entrySet()) {
+            ResourceLocation key = ResourceLocation.tryParse(entry.getKey());
+            if (key != null) {
+                result.put(key, entry.getValue());
+            }
         }
-        for (String mapping : CommonConfig.ENTITY_LZH.get()) {
-            parseAndPutMapping(mapping, ENTITY_MAP);
-        }
-        for (String mapping : CommonConfig.ENCHANTMENT_LZH.get()) {
-            parseAndPutMapping(mapping, ENCHANTMENT_MAP);
-        }
-        for (String mapping : CommonConfig.EFFECT_LZH.get()) {
-            parseAndPutMapping(mapping, EFFECT_MAP);
-        }
-        for (String mapping : CommonConfig.POTION_LZH.get()) {
-            parseAndPutMapping(mapping, POTION_MAP);
-        }
-        for (String mapping : CommonConfig.RECEIVER_MAPPINGS.get()) {
-            parseAndPutMapping(mapping, RECEIVER_MAP);
+        return result;
+    }
+
+    private static void applyConfigMappings(List<? extends String> mappings, Map<String, String> targetMap) {
+        for (String mapping : mappings) {
+            parseAndPutMapping(mapping, targetMap);
         }
     }
 
@@ -156,16 +148,10 @@ public class LzhMappings {
     }
 
     public static void reloadFromConfig() {
-        initialized = false;
-
-        ITEM_MAP.clear();
-        ENTITY_MAP.clear();
-        ENCHANTMENT_MAP.clear();
-        POTION_MAP.clear();
-        EFFECT_MAP.clear();
-        RECEIVER_MAP.clear();
-
-        initialize();
+        synchronized (LOCK) {
+            initialized = false;
+            initialize();
+        }
     }
 
     private static void ensureInitialized() {
@@ -185,7 +171,7 @@ public class LzhMappings {
         }
 
         ResourceLocation itemKey = BuiltInRegistries.ITEM.getKey(stack.getItem());
-        return ITEM_CACHE.get(itemKey);
+        return itemCache.get(itemKey);
     }
 
     /**
@@ -203,7 +189,7 @@ public class LzhMappings {
 
         ResourceLocation potionKey = BuiltInRegistries.POTION.getKey(potion);
         if (potionKey != null) {
-            String name = POTION_CACHE.get(potionKey);
+            String name = potionCache.get(potionKey);
             if (name == null) return null;
 
             if (stack.is(Items.SPLASH_POTION)) {
@@ -215,7 +201,7 @@ public class LzhMappings {
             if (stack.is(Items.TIPPED_ARROW)) {
                 return name.replace("之", "").replace("劑", "之矢");
             }
-            return POTION_CACHE.get(potionKey);
+            return potionCache.get(potionKey);
         }
 
         return null;
@@ -233,21 +219,21 @@ public class LzhMappings {
         EntityType<?> entityType = entity.getType();
         ResourceLocation entityKey = BuiltInRegistries.ENTITY_TYPE.getKey(entityType);
 
-        return ENTITY_CACHE.get(entityKey);
+        return entityCache.get(entityKey);
     }
 
     public static String getLzhName(EntityType<?> entityType) {
         ensureInitialized();
         ResourceLocation entityKey = BuiltInRegistries.ENTITY_TYPE.getKey(entityType);
 
-        return ENTITY_CACHE.get(entityKey);
+        return entityCache.get(entityKey);
     }
 
     public static String getLzhName(Holder<Enchantment> enchantment) {
         ensureInitialized();
         try {
             ResourceLocation enchantId = getEnchantmentId(enchantment);
-            String result = ENCHANTMENT_CACHE.get(enchantId);
+            String result = enchantmentCache.get(enchantId);
             if (result != null) {
                 return result;
             }
@@ -256,26 +242,12 @@ public class LzhMappings {
         return null;
     }
 
-    public static List<String> getEnchantmentLzhNames(ItemStack stack) {
-        List<String> enchantmentNames = new ArrayList<>();
-
-        ItemEnchantments enchantments = stack.get(DataComponents.ENCHANTMENTS);
-        if (enchantments != null) {
-            for (var entry : enchantments.entrySet()) {
-                String lzhName = getLzhName(entry.getKey());
-                enchantmentNames.add(lzhName);
-            }
-        }
-
-        return enchantmentNames;
-    }
-
     public static String getLzhName(MobEffect effect) {
         ensureInitialized();
         ResourceLocation effectKey = BuiltInRegistries.MOB_EFFECT.getKey(effect);
 
         if (effectKey != null) {
-            return EFFECT_CACHE.get(effectKey);
+            return effectCache.get(effectKey);
         }
 
         return null;
@@ -291,7 +263,7 @@ public class LzhMappings {
         ensureInitialized();
         List<ResourceLocation> rlList = new ArrayList<>();
 
-        for (Map.Entry<ResourceLocation, String> entry : ITEM_CACHE.entrySet()) {
+        for (Map.Entry<ResourceLocation, String> entry : itemCache.entrySet()) {
             if (entry.getValue().contains(inscription)) {
                 rlList.add(entry.getKey());
             }
@@ -310,7 +282,7 @@ public class LzhMappings {
 
         if (!inscription.equals("劑")) {
             List<ResourceLocation> potionList = new ArrayList<>();
-            for (Map.Entry<ResourceLocation, String> entry : POTION_CACHE.entrySet()) {
+            for (Map.Entry<ResourceLocation, String> entry : potionCache.entrySet()) {
                 if (entry.getValue().contains(inscription)) {
                     potionList.add(entry.getKey());
                 }
@@ -337,7 +309,7 @@ public class LzhMappings {
         ensureInitialized();
         List<ResourceLocation> rlList = new ArrayList<>();
 
-        for (Map.Entry<ResourceLocation, String> entry : EGG_CACHE.entrySet()) {
+        for (Map.Entry<ResourceLocation, String> entry : eggCache.entrySet()) {
             if (entry.getValue().contains(inscription)) {
                 rlList.add(entry.getKey());
             }
@@ -360,7 +332,7 @@ public class LzhMappings {
         ensureInitialized();
         List<ResourceLocation> rlList = new ArrayList<>();
 
-        for (Map.Entry<ResourceLocation, String> entry : EFFECT_CACHE.entrySet()) {
+        for (Map.Entry<ResourceLocation, String> entry : effectCache.entrySet()) {
             if (entry.getValue().contains(inscription)) {
                 rlList.add(entry.getKey());
             }
@@ -384,7 +356,7 @@ public class LzhMappings {
 
     /**
      * Returns the receiver item for each enchantment whose name contains the
-     * character, named after the enchantment (RECEIVER_CACHE: enchantment->item).
+     * character, named after the enchantment (receiverCache: enchantment->item).
      */
     public static List<ItemStack> getReceiverItemsWith(String inscription) {
         if (inscription.length() != 1) return new ArrayList<>();
@@ -392,7 +364,7 @@ public class LzhMappings {
         ensureInitialized();
         List<ResourceLocation> rlList = new ArrayList<>();
 
-        for (Map.Entry<ResourceLocation, String> entry : ENCHANTMENT_CACHE.entrySet()) {
+        for (Map.Entry<ResourceLocation, String> entry : enchantmentCache.entrySet()) {
             if (entry.getValue().contains(inscription)) {
                 rlList.add(entry.getKey());
             }
@@ -403,11 +375,11 @@ public class LzhMappings {
 
         List<ItemStack> itemList = new ArrayList<>();
         for (ResourceLocation location : rlList) {
-            ResourceLocation receiverLocation = RECEIVER_CACHE.get(location);
+            ResourceLocation receiverLocation = receiverCache.get(location);
             if (receiverLocation == null) continue;
 
             ItemStack stack = new ItemStack(BuiltInRegistries.ITEM.get(receiverLocation));
-            stack.set(DataComponents.CUSTOM_NAME, Component.literal(ENCHANTMENT_CACHE.get(location)));
+            stack.set(DataComponents.CUSTOM_NAME, Component.literal(enchantmentCache.get(location)));
             itemList.add(stack);
         }
 
@@ -418,7 +390,7 @@ public class LzhMappings {
         ensureInitialized();
 
         ResourceLocation location = null;
-        for (Map.Entry<ResourceLocation, String> entry : EFFECT_CACHE.entrySet()) {
+        for (Map.Entry<ResourceLocation, String> entry : effectCache.entrySet()) {
             if (Objects.equals(entry.getValue(), name)) {
                 location = entry.getKey();
                 break;

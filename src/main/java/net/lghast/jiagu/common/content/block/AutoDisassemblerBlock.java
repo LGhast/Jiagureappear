@@ -1,93 +1,60 @@
 package net.lghast.jiagu.common.content.block;
 
 import com.mojang.serialization.MapCodec;
+import net.lghast.jiagu.common.content.blockentity.AbstractDeviceBlockEntity;
 import net.lghast.jiagu.common.content.blockentity.AutoDisassemblerBlockEntity;
 import net.lghast.jiagu.common.content.item.CharacterItem;
 import net.lghast.jiagu.register.content.ModBlockEntities;
 import net.lghast.jiagu.register.content.ModItems;
 import net.lghast.jiagu.client.particle.ModParticles;
 import net.lghast.jiagu.character.CharacterInfo;
-import net.lghast.jiagu.character.CharacterQuality;
 import net.lghast.jiagu.utils.ModUtils;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.FrontAndTop;
 import net.minecraft.core.dispenser.DefaultDispenseItemBehavior;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.util.RandomSource;
-import net.minecraft.world.Containers;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BaseEntityBlock;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.entity.BlockEntity;
-import net.minecraft.world.level.block.entity.BlockEntityTicker;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.block.state.StateDefinition;
-import net.minecraft.world.level.block.state.properties.BlockStateProperties;
-import net.minecraft.world.level.block.state.properties.BooleanProperty;
-import net.minecraft.world.level.block.state.properties.EnumProperty;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.NotNull;
 
-import javax.annotation.Nullable;
 import javax.annotation.ParametersAreNonnullByDefault;
 import java.util.List;
 
 @ParametersAreNonnullByDefault
-public class AutoDisassemblerBlock extends BaseEntityBlock {
+public class AutoDisassemblerBlock extends AbstractDeviceBlock {
     public static final MapCodec<AutoDisassemblerBlock> CODEC = simpleCodec(AutoDisassemblerBlock::new);
-    public static final BooleanProperty TRIGGERED = BlockStateProperties.TRIGGERED;
-    public static final BooleanProperty CRAFTING = BooleanProperty.create("crafting");
-    private static final EnumProperty<FrontAndTop> ORIENTATION = BlockStateProperties.ORIENTATION;
 
     public AutoDisassemblerBlock(BlockBehaviour.Properties properties) {
         super(properties);
-        this.registerDefaultState(
-                this.stateDefinition.any()
-                        .setValue(ORIENTATION, FrontAndTop.NORTH_UP)
-                        .setValue(TRIGGERED, false)
-                        .setValue(CRAFTING, false)
-        );
+    }
+
+    @Override
+    protected BlockEntityType<? extends AbstractDeviceBlockEntity> deviceType() {
+        return ModBlockEntities.AUTO_DISASSEMBLER.get();
+    }
+
+    @Override
+    protected int deviceSlotCount() {
+        return AutoDisassemblerBlockEntity.SLOT_COUNT;
     }
 
     @Override
     protected @NotNull MapCodec<? extends BaseEntityBlock> codec() {
         return CODEC;
-    }
-
-    @Override
-    public @NotNull RenderShape getRenderShape(BlockState state) {
-        return RenderShape.MODEL;
-    }
-
-    @Override
-    protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
-        builder.add(ORIENTATION, TRIGGERED, CRAFTING);
-    }
-
-    @Override
-    public BlockState getStateForPlacement(BlockPlaceContext context) {
-        Direction direction = context.getNearestLookingDirection().getOpposite();
-        Direction direction1 = switch (direction) {
-            case DOWN -> context.getHorizontalDirection().getOpposite();
-            case UP -> context.getHorizontalDirection();
-            case NORTH, SOUTH, WEST, EAST -> Direction.UP;
-        };
-        return this.defaultBlockState()
-                .setValue(ORIENTATION, FrontAndTop.fromFrontAndTop(direction, direction1))
-                .setValue(TRIGGERED, context.getLevel().hasNeighborSignal(context.getClickedPos()));
     }
 
     @Override
@@ -119,13 +86,13 @@ public class AutoDisassemblerBlock extends BaseEntityBlock {
                 if (content.isEmpty() || !content.is(ModItems.CHARACTER_ITEM)) continue;
 
                 level.setBlock(pos, state.setValue(CRAFTING, true), 3);
-                blockEntity.startDisassembling();
+                blockEntity.startProgress();
 
                 int count = content.getCount();
                 String inscription = CharacterItem.getInscription(content);
                 List<String> components = CharacterInfo.getComponents(inscription);
 
-                SoundEvent sound = getSoundEvents(inscription);
+                SoundEvent sound = CharacterInfo.getBreakSound(inscription);
                 level.playSound(null, pos, sound, SoundSource.BLOCKS, 1.0F, 1.0F);
 
                 Direction direction = state.getValue(ORIENTATION).front();
@@ -155,17 +122,6 @@ public class AutoDisassemblerBlock extends BaseEntityBlock {
         }
     }
 
-    private SoundEvent getSoundEvents(String inscription){
-        CharacterQuality quality = CharacterInfo.getQuality(inscription);
-        return switch (quality){
-            case STONE -> SoundEvents.STONE_BREAK;
-            case IRON -> SoundEvents.CHAIN_BREAK;
-            case GOLD -> SoundEvents.METAL_BREAK;
-            case COPPER, RUST -> SoundEvents.COPPER_BREAK;
-            case DIAMOND -> SoundEvents.CALCITE_BREAK;
-        };
-    }
-
     @Override
     protected @NotNull InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos, Player player, BlockHitResult hitResult) {
         if (!level.isClientSide && level.getBlockEntity(pos) instanceof AutoDisassemblerBlockEntity blockEntity) {
@@ -175,38 +131,7 @@ public class AutoDisassemblerBlock extends BaseEntityBlock {
     }
 
     @Override
-    protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean movedByPiston) {
-        Containers.dropContentsOnDestroy(state, newState, level, pos);
-        super.onRemove(state, level, pos, newState, movedByPiston);
-    }
-
-    @Override
     public BlockEntity newBlockEntity(BlockPos pos, BlockState state) {
         return new AutoDisassemblerBlockEntity(pos, state);
-    }
-
-    @Nullable
-    @Override
-    public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {
-        return level.isClientSide ? null : createTickerHelper(type, ModBlockEntities.AUTO_DISASSEMBLER.get(), AutoDisassemblerBlockEntity::serverTick);
-    }
-
-    @Override
-    protected boolean hasAnalogOutputSignal(BlockState state) {
-        return true;
-    }
-
-    @Override
-    protected int getAnalogOutputSignal(BlockState state, Level level, BlockPos pos) {
-        if (level.getBlockEntity(pos) instanceof AutoDisassemblerBlockEntity blockEntity) {
-            int filled = 0;
-            for (int i = 0; i < AutoDisassemblerBlockEntity.SLOT_COUNT; i++) {
-                if (!blockEntity.getItem(i).isEmpty()) {
-                    filled++;
-                }
-            }
-            return filled * (15 / AutoDisassemblerBlockEntity.SLOT_COUNT);
-        }
-        return 0;
     }
 }

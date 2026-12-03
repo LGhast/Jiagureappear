@@ -9,7 +9,7 @@ import mezz.jei.api.registration.IRecipeCategoryRegistration;
 import mezz.jei.api.registration.IRecipeRegistration;
 import mezz.jei.api.registration.ISubtypeRegistration;
 import net.lghast.jiagu.character.CharacterInfo;
-import net.lghast.jiagu.character.CharacterStructure;
+import net.lghast.jiagu.character.CharacterResolver;
 import net.lghast.jiagu.common.content.item.CharacterItem;
 import net.lghast.jiagu.common.content.item.PrescriptionItem;
 import net.lghast.jiagu.common.content.item.TaoistTalismanItem;
@@ -48,9 +48,7 @@ import org.jetbrains.annotations.Nullable;
 
 import javax.annotation.ParametersAreNonnullByDefault;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
-import java.util.Map;
 
 @JeiPlugin
 @SuppressWarnings("unused")
@@ -135,12 +133,11 @@ public class JiaguJeiPlugin implements IModPlugin {
 
     private static List<CharacterAssemblyRecipe> buildAssemblyRecipes() {
         List<CharacterAssemblyRecipe> recipes = new ArrayList<>();
-        for (Map.Entry<String, CharacterInfo.StructureData> entry : CharacterInfo.CHARACTER_COMPONENTS.entrySet()) {
-            String character = entry.getKey();
-            List<String> components = entry.getValue().components();
+        for (String character : CharacterInfo.disassemblableCharacters()) {
+            List<String> components = CharacterInfo.getComponents(character);
             if (components == null || components.isEmpty()) continue;
 
-            List<String> layout = buildLayout(character, components);
+            List<String> layout = CharacterResolver.layout(character);
             List<ItemStack> inputs = new ArrayList<>(9);
             for (String component : layout) {
                 inputs.add(component == null ? ItemStack.EMPTY : makeCharacterStack(component));
@@ -152,12 +149,11 @@ public class JiaguJeiPlugin implements IModPlugin {
 
     private static List<CharacterDisassemblyRecipe> buildDisassemblyRecipes() {
         List<CharacterDisassemblyRecipe> recipes = new ArrayList<>();
-        for (Map.Entry<String, CharacterInfo.StructureData> entry : CharacterInfo.CHARACTER_COMPONENTS.entrySet()) {
-            String character = entry.getKey();
-            List<String> components = entry.getValue().components();
+        for (String character : CharacterInfo.disassemblableCharacters()) {
+            List<String> components = CharacterInfo.getComponents(character);
             if (components == null || components.isEmpty()) continue;
 
-            List<String> layout = buildLayout(character, components);
+            List<String> layout = CharacterResolver.layout(character);
             List<ItemStack> outputs = new ArrayList<>(9);
             for (String component : layout) {
                 outputs.add(component == null ? ItemStack.EMPTY : makeCharacterStack(component));
@@ -269,22 +265,6 @@ public class JiaguJeiPlugin implements IModPlugin {
             recipes.add(new RubbingRecipe(inputs, stack));
         }
         return recipes;
-    }
-
-    private static List<String> buildLayout(String inscription, List<String> components) {
-        CharacterStructure structure = CharacterInfo.getStructure(inscription);
-        if (structure != null) {
-            List<String> layout = structure.getComponentList(components);
-            if (layout.size() == 9) return layout;
-        }
-
-        List<String> layout = new ArrayList<>(Collections.nCopies(9, null));
-        int count = Math.min(components.size(), 3);
-        int startCol = (3 - count) / 2;
-        for (int i = 0; i < count; i++) {
-            layout.set(3 + startCol + i, components.get(i));
-        }
-        return layout;
     }
 
     private static ItemStack makeCharacterStack(String inscription) {

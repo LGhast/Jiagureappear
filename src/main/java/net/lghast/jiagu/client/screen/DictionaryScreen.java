@@ -4,13 +4,11 @@ import net.lghast.jiagu.common.content.item.CharacterItem;
 import net.lghast.jiagu.common.system.menu.DictionaryMenu;
 import net.lghast.jiagu.register.content.ModItems;
 import net.lghast.jiagu.character.CharacterInfo;
-import net.lghast.jiagu.character.CharacterQuality;
-import net.lghast.jiagu.character.CharacterStructure;
+import net.lghast.jiagu.character.CharacterResolver;
 import net.lghast.jiagu.config.ClientConfig;
-import net.lghast.jiagu.idiom.IdiomDescriptionLoader;
+import net.lghast.jiagu.client.cache.IdiomDescriptionCache;
 import net.lghast.jiagu.idiom.IdiomInfo;
 import net.lghast.jiagu.idiom.IdiomRegistry;
-import net.lghast.jiagu.lzh.LzhMappings;
 import net.lghast.jiagu.register.system.ModAttachments;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -31,14 +29,11 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.api.distmarker.OnlyIn;
 import org.lwjgl.glfw.GLFW;
 
-import javax.annotation.Nullable;
 import javax.annotation.ParametersAreNonnullByDefault;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 
 @OnlyIn(Dist.CLIENT)
@@ -165,6 +160,8 @@ public class DictionaryScreen extends AbstractContainerScreen<DictionaryMenu> {
 
     private String currentSearchText = "";
     private ItemStack previewStack = ItemStack.EMPTY;
+    private final DictionaryLookupCache lookupCache = new DictionaryLookupCache();
+    private DictionaryLookupCache.Lookup currentLookup = lookupCache.get("");
 
     private final List<String> listModeCharacters = new ArrayList<>();
     private int listModeScroll = 0;
@@ -250,7 +247,7 @@ public class DictionaryScreen extends AbstractContainerScreen<DictionaryMenu> {
         this.addRenderableWidget(nextPageButton);
 
         listWidget.setOnPageChange(this::updateButtonStates);
-        updateSectionContent();
+        applyLookup(lookupCache.get(currentSearchText));
         updateButtonStates();
         for(Button button : sectionButtons){
             button.active = false;
@@ -258,7 +255,6 @@ public class DictionaryScreen extends AbstractContainerScreen<DictionaryMenu> {
 
         rebuildListMode();
         rebuildIdiomEntries();
-        updatePreviewItem();
         updateTabVisibility();
     }
 
@@ -304,16 +300,12 @@ public class DictionaryScreen extends AbstractContainerScreen<DictionaryMenu> {
     }
 
     private void createIdiomButtons() {
-        this.idiomPrevButton = Button.builder(Component.literal("←"), button -> {
-            idiomPrevPage();
-            updateIdiomButtonStates();
-        }).bounds(leftPos + IDIOM_PREV_X, topPos + IDIOM_PREV_Y, BUTTON_SIZE, BUTTON_SIZE).build();
+        this.idiomPrevButton = Button.builder(Component.literal("←"), button -> idiomPrevPage())
+                .bounds(leftPos + IDIOM_PREV_X, topPos + IDIOM_PREV_Y, BUTTON_SIZE, BUTTON_SIZE).build();
         this.addRenderableWidget(idiomPrevButton);
 
-        this.idiomNextButton = Button.builder(Component.literal("→"), button -> {
-            idiomNextPage();
-            updateIdiomButtonStates();
-        }).bounds(leftPos + IDIOM_NEXT_X, topPos + IDIOM_NEXT_Y, BUTTON_SIZE, BUTTON_SIZE).build();
+        this.idiomNextButton = Button.builder(Component.literal("→"), button -> idiomNextPage())
+                .bounds(leftPos + IDIOM_NEXT_X, topPos + IDIOM_NEXT_Y, BUTTON_SIZE, BUTTON_SIZE).build();
         this.addRenderableWidget(idiomNextButton);
 
         this.idiomFilterCheckboxes.add(new IdiomFilterCheckbox(
@@ -324,10 +316,10 @@ public class DictionaryScreen extends AbstractContainerScreen<DictionaryMenu> {
             this.addRenderableWidget(checkbox);
         }
 
-        this.idiomDescriptionPageButton = Button.builder(Component.literal("→"), button -> {
-            idiomDescriptionPage = 1 - idiomDescriptionPage;
-        }).bounds(leftPos + IDIOM_DESCRIPTION_PAGE_BUTTON_X, topPos + IDIOM_DESCRIPTION_PAGE_BUTTON_Y,
-                BUTTON_SIZE, BUTTON_SIZE).build();
+        this.idiomDescriptionPageButton = Button.builder(Component.literal("→"),
+                button -> idiomDescriptionPage = 1 - idiomDescriptionPage)
+                .bounds(leftPos + IDIOM_DESCRIPTION_PAGE_BUTTON_X, topPos + IDIOM_DESCRIPTION_PAGE_BUTTON_Y,
+                        BUTTON_SIZE, BUTTON_SIZE).build();
         this.addRenderableWidget(idiomDescriptionPageButton);
     }
 
@@ -456,94 +448,47 @@ public class DictionaryScreen extends AbstractContainerScreen<DictionaryMenu> {
 
     private void renderIdiomDescription(GuiGraphics graphics) {
         if (selectedIdiomId == null) return;
+
+        String language = Minecraft.getInstance().getLanguageManager().getSelected();
         boolean collected = getCollectedIdioms().contains(selectedIdiomId);
+        boolean locked = !collected && ClientConfig.IDIOM_DESCRIPTION_REQUIRES_COLLECTION.get();
 
-        String description;
-        if (!collected && ClientConfig.IDIOM_DESCRIPTION_REQUIRES_COLLECTION.get()) {
-            description = Component.translatable("gui.jiagureappear.dictionary.idiom_locked").getString();
+        String text;
+        int pageCount;
+        if (locked) {
+            text = Component.translatable("gui.jiagureappear.dictionary.idiom_locked").getString();
+            pageCount = 1;
         } else {
-            String lang = Minecraft.getInstance().getLanguageManager().getSelected();
-            description = IdiomDescriptionLoader.load(selectedIdiomId, lang);
-        }
-        if (description == null || description.isEmpty()) {
-            updateDescriptionPageButton(false);
-            return;
-        }
-
-        description = description.replace("\r\n", "\n").replace('\r', '\n');
-
-        String[] pages = description.split("\n===\n", -1);
-        String page1 = pages[0];
-        String page2 = pages.length > 1 ? pages[1] : null;
-        boolean hasNextPage = page2 != null;
-
-        String currentPageText = idiomDescriptionPage == 0 ? page1 : (page2 != null ? page2 : page1);
-
-        float scale = IDIOM_DESCRIPTION_SCALE;
-        List<Component> lines;
-        while (true) {
-            int maxWidth = (int) (IDIOM_DESCRIPTION_WIDTH / scale);
-            lines = buildDescriptionLines(currentPageText, maxWidth);
-            int lineStep = (int) (this.font.lineHeight * scale) + 1;
-            int totalHeight = lines.size() * lineStep;
-            int maxHeight = IDIOM_DESCRIPTION_PAGE_BUTTON_Y - IDIOM_DESCRIPTION_Y;
-            if (totalHeight <= maxHeight || scale <= 0.3f) {
-                break;
+            String[] pages = IdiomDescriptionCache.pages(selectedIdiomId, language);
+            if (pages.length == 0) {
+                updateDescriptionPageButton(false);
+                return;
             }
-            scale -= 0.05f;
+            pageCount = pages.length;
+            text = idiomDescriptionPage == 0 ? pages[0] : (pages.length > 1 ? pages[1] : pages[0]);
         }
+
+        String layoutKey = language + '|' + (locked ? "locked" : selectedIdiomId) + '|' + idiomDescriptionPage;
+        IdiomDescriptionCache.Layout layout = IdiomDescriptionCache.layout(
+                layoutKey,
+                text,
+                this.font,
+                IDIOM_DESCRIPTION_WIDTH,
+                IDIOM_DESCRIPTION_PAGE_BUTTON_Y - IDIOM_DESCRIPTION_Y,
+                IDIOM_DESCRIPTION_SCALE
+        );
 
         graphics.pose().pushPose();
         graphics.pose().translate(leftPos + IDIOM_DESCRIPTION_X, topPos + IDIOM_DESCRIPTION_Y, 0);
-        graphics.pose().scale(scale, scale, 1.0f);
+        graphics.pose().scale(layout.scale(), layout.scale(), 1.0f);
         int y = 0;
-        for (Component line : lines) {
+        for (Component line : layout.lines()) {
             graphics.drawString(this.font, line, 0, y, 0xFF000000, false);
             y += this.font.lineHeight + 1;
         }
         graphics.pose().popPose();
 
-        updateDescriptionPageButton(hasNextPage);
-    }
-
-    private List<Component> buildDescriptionLines(String text, int maxWidth) {
-        List<Component> lines = new ArrayList<>();
-        String[] paragraphs = text.split("\n", -1);
-        for (String paragraph : paragraphs) {
-            if (paragraph.isEmpty()) {
-                lines.add(Component.literal(""));
-            } else {
-                lines.addAll(wrapDescription(paragraph, maxWidth));
-            }
-        }
-        return lines;
-    }
-
-    private List<Component> wrapDescription(String text, int maxWidth) {
-        List<Component> lines = new ArrayList<>();
-        StringBuilder line = new StringBuilder();
-        for (int i = 0; i < text.length(); i++) {
-            char c = text.charAt(i);
-            if (!line.isEmpty() && this.font.width(line.toString() + c) > maxWidth) {
-                if (isPunctuation(c)) {
-                    line.append(c);
-                } else {
-                    lines.add(Component.literal(line.toString()));
-                    line = new StringBuilder();
-                    line.append(c);
-                }
-            } else {
-                line.append(c);
-            }
-        }
-        if (!line.isEmpty()) {
-            lines.add(Component.literal(line.toString()));
-        }
-        return lines;
-    }
-
-    private static boolean isPunctuation(char c) {
-        return "，。！？；：、”’）》】〉…,.!?;:)]}".indexOf(c) >= 0;
+        updateDescriptionPageButton(pageCount > 1);
     }
 
     private void updateDescriptionPageButton(boolean hasNextPage) {
@@ -565,7 +510,11 @@ public class DictionaryScreen extends AbstractContainerScreen<DictionaryMenu> {
 
     private void switchTab(DictionaryTab tab) {
         this.currentTab = tab;
+        this.currentSearchText = "";
+        this.currentSection = LookupSection.DEFAULT;
         this.searchBox.setValue("");
+        clearHitboxes();
+        applyLookup(lookupCache.get(""));
         if (tab == DictionaryTab.LIST) {
             rebuildListMode();
         } else if (tab == DictionaryTab.IDIOM) {
@@ -603,15 +552,18 @@ public class DictionaryScreen extends AbstractContainerScreen<DictionaryMenu> {
         onSearchTextChanged(character);
     }
 
+    private void clearHitboxes() {
+        clickableItems.clear();
+        idiomCharacterClickables.clear();
+    }
+
     private void onSearchTextChanged(String newText) {
         this.currentSearchText = newText;
-        updatePreviewItem();
-        updateItemList();
-        updateSectionContent();
-
-        if(currentSearchText.trim().isEmpty()){
+        if (newText.trim().isEmpty()) {
             currentSection = LookupSection.DEFAULT;
         }
+        clearHitboxes();
+        applyLookup(lookupCache.get(newText));
         updateButtonStates();
 
         if (currentTab == DictionaryTab.LIST) {
@@ -622,71 +574,27 @@ public class DictionaryScreen extends AbstractContainerScreen<DictionaryMenu> {
     }
 
     private void onSectionChanged() {
-        updatePreviewItem();
+        clearHitboxes();
         updateButtonStates();
         listWidget.setSection(currentSection);
         updateItemList();
     }
 
-    private void updateItemList(){
-        String modifiedText = CharacterInfo.counterpart(currentSearchText.trim());
-        if(Objects.equals(modifiedText, "")){
+    private void applyLookup(DictionaryLookupCache.Lookup lookup) {
+        this.currentLookup = lookup;
+        this.previewStack = lookup.text().isEmpty() ? ItemStack.EMPTY : makeCharacterStack(lookup.text());
+        for (LookupSection section : LookupSection.values()) {
+            sectionHasContent.put(section, lookup.hasContent(section));
+        }
+        updateItemList();
+    }
+
+    private void updateItemList() {
+        if (currentLookup == null || currentLookup.text().isEmpty()) {
             listWidget.setSection(LookupSection.DEFAULT);
             return;
         }
-
-        switch (currentSection){
-            case ASSEMBLY_LIST:
-                listWidget.setItems(CharacterInfo.getCharacterItemAssembly(modifiedText));
-                break;
-            case RELATED_ITEMS:
-                listWidget.setItems(LzhMappings.getItemStacksWith(modifiedText));
-                break;
-            case RELATED_ENTITIES:
-                listWidget.setItems(LzhMappings.getSpawnEggsWith(modifiedText));
-                break;
-            case RELATED_EFFECTS:
-                listWidget.setItems(LzhMappings.getPrescriptionsWith(modifiedText));
-                break;
-            case RELATED_ENCHANTMENTS:
-                listWidget.setItems(LzhMappings.getReceiverItemsWith(modifiedText));
-                break;
-            default:
-                listWidget.setItems(new ArrayList<>());
-                break;
-        }
-    }
-
-    private void updateSectionContent() {
-        String modifiedText = CharacterInfo.counterpart(currentSearchText.trim());
-        for (LookupSection section : LookupSection.values()) {
-            sectionHasContent.put(section, hasContentFor(section, modifiedText));
-        }
-    }
-
-    private boolean hasContentFor(LookupSection section, @Nullable String character) {
-        if (character == null || character.isEmpty()) {
-            return false;
-        }
-        return switch (section) {
-            case ASSEMBLY_RECIPE -> CharacterInfo.canBeDisassembled(character);
-            case ASSEMBLY_LIST -> !CharacterInfo.getCharacterItemAssembly(character).isEmpty();
-            case RELATED_ITEMS -> !LzhMappings.getItemStacksWith(character).isEmpty();
-            case RELATED_ENCHANTMENTS -> !LzhMappings.getReceiverItemsWith(character).isEmpty();
-            case RELATED_EFFECTS -> !LzhMappings.getPrescriptionsWith(character).isEmpty();
-            case RELATED_ENTITIES -> !LzhMappings.getSpawnEggsWith(character).isEmpty();
-            case DEFAULT -> false;
-        };
-    }
-
-    private void updatePreviewItem() {
-        String modifiedText = CharacterInfo.counterpart(currentSearchText.trim());
-        if (modifiedText.isEmpty()) {
-            previewStack = ItemStack.EMPTY;
-        } else {
-            previewStack = new ItemStack(ModItems.CHARACTER_ITEM.get());
-            CharacterItem.setInscription(previewStack, modifiedText);
-        }
+        listWidget.setItems(currentLookup.items(currentSection));
     }
 
     private void updateButtonStates() {
@@ -709,35 +617,8 @@ public class DictionaryScreen extends AbstractContainerScreen<DictionaryMenu> {
 
     private void rebuildListMode() {
         listModeCharacters.clear();
-        String search = CharacterInfo.counterpart(currentSearchText.trim());
-
-        for (Map.Entry<String, CharacterInfo.CharacterData> entry : CharacterInfo.CHARACTER_DATA.entrySet()) {
-            String inscription = entry.getKey();
-            int value = entry.getValue().intValue();
-            if (value >= 5000 && value < 6000) continue;
-
-            CharacterQuality quality = CharacterInfo.getQuality(inscription);
-            if (quality == CharacterQuality.RUST) continue;
-
-            int qIndex = quality.ordinal();
-            if (qIndex >= qualityFilters.length || !qualityFilters[qIndex]) continue;
-
-            if (!search.isEmpty()) {
-                if (!inscription.equals(search) && !isMadeFrom(inscription, search)) {
-                    continue;
-                }
-            }
-
-            listModeCharacters.add(inscription);
-        }
-
-        listModeCharacters.sort(Comparator.comparingInt(CharacterInfo::getIntValue));
+        listModeCharacters.addAll(lookupCache.listMode(currentSearchText, qualityFilters));
         listModeScroll = 0;
-    }
-
-    private boolean isMadeFrom(String inscription, String component) {
-        List<String> components = CharacterInfo.getComponents(inscription);
-        return components != null && components.contains(component);
     }
 
     @Override
@@ -757,7 +638,7 @@ public class DictionaryScreen extends AbstractContainerScreen<DictionaryMenu> {
     private void renderRecipe(GuiGraphics graphics, int mouseX, int mouseY){
         clickableItems.clear();
 
-        String modifiedText = CharacterInfo.counterpart(currentSearchText.trim());
+        String modifiedText = currentLookup == null ? "" : currentLookup.text();
         String key = CharacterInfo.canBeDisassembled(modifiedText) ? "gui.jiagureappear.dictionary.recipe" : "gui.jiagureappear.dictionary.no_recipe";
         Component text = Component.translatable(key);
         graphics.drawString(this.font, text,
@@ -765,18 +646,15 @@ public class DictionaryScreen extends AbstractContainerScreen<DictionaryMenu> {
                 topPos + RECIPE_TITLE_Y,
                 0xFF000000, false);
 
-        CharacterStructure structure = CharacterInfo.getStructure(modifiedText);
-        if(structure == null) return;
-
-        List<String> list = structure.getComponentList(CharacterInfo.getComponents(modifiedText));
-        if(list.size() != 9) return;
+        List<String> list = CharacterResolver.layout(modifiedText);
 
         for(int i = 0; i < 3; i++) {
             for (int j = i * 3; j < i * 3 + 3; j++) {
-                ItemStack stack = new ItemStack(ModItems.CHARACTER_ITEM.asItem());
-                if(list.get(j) == null) continue;
+                String component = list.get(j);
+                if (component == null) continue;
 
-                CharacterItem.setInscription(stack, list.get(j));
+                ItemStack stack = new ItemStack(ModItems.CHARACTER_ITEM.asItem());
+                CharacterItem.setInscription(stack, component);
                 int x = RECIPE_X + (j - i * 3) * RECIPE_SPACING_X;
                 int y = RECIPE_Y + i * RECIPE_SPACING_Y;
 
@@ -793,7 +671,7 @@ public class DictionaryScreen extends AbstractContainerScreen<DictionaryMenu> {
                 ClickableItem clickableItem = new ClickableItem(
                         leftPos + x,
                         topPos + y,
-                        list.get(j)
+                        component
                 );
                 clickableItems.add(clickableItem);
 
@@ -992,13 +870,15 @@ public class DictionaryScreen extends AbstractContainerScreen<DictionaryMenu> {
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         if (button == 0) {
-            for (ClickableItem clickableItem : clickableItems) {
-                if (clickableItem.contains(mouseX, mouseY)) {
-                    setSearchedCharacter(clickableItem.character);
-                    if(minecraft != null && minecraft.player != null) {
-                        minecraft.player.playSound(SoundEvents.UI_BUTTON_CLICK.value(), 0.5F, 1.0F);
+            if (currentTab == DictionaryTab.LOOKUP && currentSection == LookupSection.ASSEMBLY_RECIPE) {
+                for (ClickableItem clickableItem : clickableItems) {
+                    if (clickableItem.contains(mouseX, mouseY)) {
+                        setSearchedCharacter(clickableItem.character);
+                        if(minecraft != null && minecraft.player != null) {
+                            minecraft.player.playSound(SoundEvents.UI_BUTTON_CLICK.value(), 0.5F, 1.0F);
+                        }
+                        return true;
                     }
-                    return true;
                 }
             }
 

@@ -33,9 +33,7 @@
     "frame": "challenge",
     "icon": {
       "components": {
-        "minecraft:custom_data": {
-          "inscription": "reversal"
-        }
+        "jiagureappear:inscription": "reversal"
       },
       "count": 1,
       "id": "jiagureappear:character"

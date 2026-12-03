@@ -5,13 +5,15 @@ import net.lghast.jiagu.config.CommonConfig;
 import net.lghast.jiagu.register.content.ModItems;
 import net.lghast.jiagu.utils.ModUtils;
 import net.minecraft.network.chat.Component;
+import net.minecraft.sounds.SoundEvent;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.item.ItemStack;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
 
 import java.util.*;
-import java.util.stream.Collectors;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Central registry of jiagu inscription data loaded from JSON.
@@ -28,8 +30,9 @@ public class CharacterInfo {
     public static final Map<String, StructureData> CHARACTER_COMPONENTS = new HashMap<>();
     public static final Map<String, String> COUNTERPARTS = new HashMap<>();
 
-    private static Map<String,String> extraComponents = new HashMap<>();
-    private static Map<String,CharacterData> extraData = new HashMap<>();
+    private static volatile Map<String,String> extraComponents = new HashMap<>();
+    private static volatile Map<String,CharacterData> extraData = new HashMap<>();
+    private static final AtomicInteger REVISION = new AtomicInteger();
 
     private static final List<String> inscriptionsLucky = new ArrayList<>();
     private static final List<String> inscriptionsLuckyAdvanced = new ArrayList<>();
@@ -100,8 +103,24 @@ public class CharacterInfo {
         return CharacterQuality.STONE;
     }
 
+    public static SoundEvent getBreakSound(String inscription) {
+        return switch (getQuality(inscription)) {
+            case STONE -> SoundEvents.STONE_BREAK;
+            case IRON -> SoundEvents.CHAIN_BREAK;
+            case GOLD -> SoundEvents.METAL_BREAK;
+            case COPPER, RUST -> SoundEvents.COPPER_BREAK;
+            case DIAMOND -> SoundEvents.CALCITE_BREAK;
+        };
+    }
+
     public static boolean canBeDisassembled(String inscription){
-        return CHARACTER_COMPONENTS.containsKey(inscription);
+        return getComponents(inscription) != null;
+    }
+
+    public static Set<String> disassemblableCharacters() {
+        Set<String> characters = new LinkedHashSet<>(CHARACTER_COMPONENTS.keySet());
+        characters.addAll(extraComponents.keySet());
+        return characters;
     }
 
     public static List<String> getComponents(String inscription){
@@ -160,13 +179,31 @@ public class CharacterInfo {
             }
         }
         extraData = newDataMap;
+        REVISION.incrementAndGet();
+    }
+
+    public static int revision() {
+        return REVISION.get();
+    }
+
+    public static void applyData(JsonCharacterLoader.CharacterJsonData data, Map<String, String> counterparts) {
+        synchronized (CharacterInfo.class) {
+            CHARACTER_DATA.clear();
+            CHARACTER_DATA.putAll(data.characterData());
+            CHARACTER_COMPONENTS.clear();
+            CHARACTER_COMPONENTS.putAll(data.characterComponents());
+            COUNTERPARTS.clear();
+            COUNTERPARTS.putAll(counterparts);
+            inscriptionsLucky.clear();
+            inscriptionsLuckyAdvanced.clear();
+            REVISION.incrementAndGet();
+        }
     }
 
     public static String getCharacterAssembly(String searchValue){
         StringBuilder result = new StringBuilder();
-        for (Map.Entry<String, StructureData> entry : CHARACTER_COMPONENTS.entrySet()) {
-            String key = entry.getKey();
-            List<String> valueList = entry.getValue().components;
+        for (String key : disassemblableCharacters()) {
+            List<String> valueList = getComponents(key);
             if(valueList == null) continue;
             if (valueList.contains(searchValue)) {
                 result.append(key).append(" ");
@@ -176,23 +213,23 @@ public class CharacterInfo {
     }
 
     public static List<ItemStack> getCharacterItemAssembly(String searchValue) {
-        return CHARACTER_COMPONENTS.entrySet().stream()
-                .filter(entry -> entry.getValue().components.contains(searchValue))
-                .sorted(Comparator.comparing(entry -> getIntValue(entry.getKey())))
-                .map(entry -> {
-                    ItemStack stack = new ItemStack(ModItems.CHARACTER_ITEM.asItem());
-                    CharacterItem.setInscription(stack, entry.getKey());
-                    return stack;
-                })
-                .collect(Collectors.toList());
+        List<ItemStack> result = new ArrayList<>();
+        for (String key : disassemblableCharacters()) {
+            List<String> valueList = getComponents(key);
+            if (valueList == null || !valueList.contains(searchValue)) continue;
+            ItemStack stack = new ItemStack(ModItems.CHARACTER_ITEM.asItem());
+            CharacterItem.setInscription(stack, key);
+            result.add(stack);
+        }
+        result.sort(Comparator.comparingInt(stack -> getIntValue(CharacterItem.getInscription(stack))));
+        return result;
     }
 
     public static String getCharacterAssemblySimple(String searchValue){
         StringBuilder result = new StringBuilder();
-        for (Map.Entry<String, StructureData> entry : CHARACTER_COMPONENTS.entrySet()) {
-            String key = entry.getKey();
+        for (String key : disassemblableCharacters()) {
             if(key.length()>1) continue;
-            List<String> valueList = entry.getValue().components;
+            List<String> valueList = getComponents(key);
             if(valueList == null) continue;
             if (valueList.contains(searchValue)) {
                 result.append(key);

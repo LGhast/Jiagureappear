@@ -53,7 +53,7 @@ public class ModRecipeProvider extends RecipeProvider {
         ShapelessRecipeBuilder.shapeless(RecipeCategory.MISC, ModItems.AMETHYST_UPGRADE_SMITHING_TEMPLATE.get(), 1)
                 .requires(Items.AMETHYST_CLUSTER).requires(Items.NETHERITE_UPGRADE_SMITHING_TEMPLATE)
                 .unlockedBy("has_netherite_upgrade_smithing_template", has(Items.NETHERITE_UPGRADE_SMITHING_TEMPLATE))
-                .save(recipeOutput,"amethyst_upgrade_smithing_template_from_netherite_one");
+                .save(recipeOutput, MOD_ID + ":amethyst_upgrade_smithing_template_from_netherite_one");
 
         ShapelessRecipeBuilder.shapeless(RecipeCategory.FOOD, ModItems.ZUCCHINI_SOUP.get(), 1)
                 .requires(ModItems.COOKED_ZUCCHINI).requires(Items.EGG).requires(Items.BOWL)
@@ -303,7 +303,7 @@ public class ModRecipeProvider extends RecipeProvider {
                 )
                 .unlocks("has_amethyst_upgrade_smithing_template",
                         has(ModItems.AMETHYST_UPGRADE_SMITHING_TEMPLATE.get()))
-                .save(recipeOutput, "dummy_path");
+                .save(recipeOutput);
     }
 
 
@@ -311,7 +311,7 @@ public class ModRecipeProvider extends RecipeProvider {
         ShapelessRecipeBuilder.shapeless(RecipeCategory.MISC, negative, 1)
                 .requires(positive).requires(ModItems.NI_CONVERSE_AMETHYST)
                 .unlockedBy("has_ni_converse_amethyst", has(ModItems.NI_CONVERSE_AMETHYST))
-                .save(recipeOutput, nameNegative+CONVERSE_SINGLE);
+                .save(recipeOutput, MOD_ID + ":" + nameNegative + CONVERSE_SINGLE);
 
         ShapedRecipeBuilder.shaped(RecipeCategory.MISC, negative, 8)
                 .pattern("MMM")
@@ -320,12 +320,12 @@ public class ModRecipeProvider extends RecipeProvider {
                 .define('M', positive)
                 .define('N', ModItems.NI_CONVERSE_AMETHYST)
                 .unlockedBy("has_ni_converse_amethyst", has(ModItems.NI_CONVERSE_AMETHYST))
-                .save(recipeOutput, nameNegative+CONVERSE_MULTI);
+                .save(recipeOutput, MOD_ID + ":" + nameNegative + CONVERSE_MULTI);
 
         ShapelessRecipeBuilder.shapeless(RecipeCategory.MISC, positive, 1)
                 .requires(negative).requires(ModItems.NI_CONVERSE_AMETHYST)
                 .unlockedBy("has_ni_converse_amethyst", has(ModItems.NI_CONVERSE_AMETHYST))
-                .save(recipeOutput, namePositive+CONVERSE_SINGLE);
+                .save(recipeOutput, MOD_ID + ":" + namePositive + CONVERSE_SINGLE);
 
         ShapedRecipeBuilder.shaped(RecipeCategory.MISC, positive, 8)
                 .pattern("MMM")
@@ -334,7 +334,7 @@ public class ModRecipeProvider extends RecipeProvider {
                 .define('M', negative)
                 .define('N', ModItems.NI_CONVERSE_AMETHYST)
                 .unlockedBy("has_ni_converse_amethyst", has(ModItems.NI_CONVERSE_AMETHYST))
-                .save(recipeOutput, namePositive+CONVERSE_MULTI);
+                .save(recipeOutput, MOD_ID + ":" + namePositive + CONVERSE_MULTI);
     }
 }
 

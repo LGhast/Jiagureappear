@@ -32,6 +32,10 @@ public class AmethystSmithingBuilder extends SmithingTransformRecipeBuilder {
         return this;
     }
 
+    public void save(@NotNull RecipeOutput output) {
+        super.save(output, ResourceLocation.fromNamespaceAndPath(JiaguReappear.MOD_ID, identifier));
+    }
+
     @Override
     public void save(@NotNull RecipeOutput output, @NotNull ResourceLocation id) {
         ResourceLocation fixedId = ResourceLocation.parse(
