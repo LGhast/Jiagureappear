@@ -112,7 +112,7 @@ public final class DictionaryLookupCache {
 
     private static List<String> buildListMode(String text, boolean[] qualityFilters) {
         List<String> result = new ArrayList<>();
-        for (Map.Entry<String, CharacterInfo.CharacterData> entry : CharacterInfo.CHARACTER_DATA.entrySet()) {
+        for (Map.Entry<String, CharacterInfo.CharacterData> entry : CharacterInfo.characterData().entrySet()) {
             String inscription = entry.getKey();
             int value = entry.getValue().intValue();
             if (value >= 5000 && value < 6000) continue;

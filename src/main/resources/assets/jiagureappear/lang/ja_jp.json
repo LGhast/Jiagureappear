@@ -49,6 +49,7 @@
   "block.jiagureappear.rubbing_table.lack_characters": "甲骨文字アイテムが不足しています",
   "block.jiagureappear.rubbing_table.wrong_item_offhand": "オフハンドに拓本に適したアイテムを持ってください",
   "block.jiagureappear.rubbing_table.talisman_without_enchantment": "この符籙のエンチャントはすでに失われている",
+  "block.jiagureappear.rubbing_table.no_lzh_name": "この符籙のエンチャントには文言名がないため、拓本できません",
   "block.jiagureappear.rubbing_table.not_support_enchantment": "メインハンドのアイテムはこのエンチャントに対応していません",
   "block.jiagureappear.rubbing_table.wrong_item_mainhand": "オフハンドのアイテムは拓本化できません",
   "block.jiagureappear.sour_berry_bush": "スイートベリーの茂み",

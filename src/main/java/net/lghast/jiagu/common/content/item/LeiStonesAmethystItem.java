@@ -5,12 +5,9 @@ import net.lghast.jiagu.config.CommonConfig;
 import net.lghast.jiagu.register.content.ModEnchantments;
 import net.lghast.jiagu.register.system.ModTags;
 import net.lghast.jiagu.utils.ModUtils;
-import net.minecraft.ChatFormatting;
-import net.minecraft.client.Minecraft;
 import net.minecraft.core.Holder;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -26,7 +23,6 @@ import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.NotNull;
 
 import javax.annotation.ParametersAreNonnullByDefault;
-import java.util.List;
 
 @ParametersAreNonnullByDefault
 public class LeiStonesAmethystItem extends Item {
@@ -62,6 +58,9 @@ public class LeiStonesAmethystItem extends Item {
             StoneShotEntity projectile = new StoneShotEntity(level, player, getRadius(level, leiStones), getDamage(level, leiStones));
             projectile.setItem(stoneShot);
             Vec3 look = player.getLookAngle();
+            projectile.setPos(player.getX() + look.x * 0.5,
+                    player.getEyeY() - 0.1 + look.y * 0.5,
+                    player.getZ() + look.z * 0.5);
             float velocity = getVelocityMin() + Math.min(getVelocityBonusMax(), chargeTicks/100f);
             projectile.shoot(look.x, look.y, look.z, velocity, 1.0f);
             level.addFreshEntity(projectile);
@@ -136,7 +135,7 @@ public class LeiStonesAmethystItem extends Item {
         return CommonConfig.LEI_STONES_PROJECTILE_VELOCITY_MAX.get().floatValue();
     }
 
-    private ItemStack getStoneStack(Player player) {
+    public ItemStack getStoneStack(Player player) {
         for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
             ItemStack stack = player.getInventory().getItem(i);
             if (isStone(stack)) {
@@ -149,24 +148,6 @@ public class LeiStonesAmethystItem extends Item {
     private boolean isStone(ItemStack stack) {
         if (stack.isEmpty()) return false;
         return stack.is(ModTags.SHOOTABLE_STONES);
-    }
-
-    @Override
-    public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> components, TooltipFlag tooltipFlag) {
-        Minecraft minecraft = Minecraft.getInstance();
-        Player player = minecraft.player;
-        if (player != null) {
-            ItemStack stoneStack = getStoneStack(player);
-            if(stoneStack.isEmpty()){
-                components.add(Component.translatable("tooltip.jiagureappear.shot_no")
-                        .withStyle(ChatFormatting.DARK_GRAY));
-            }else {
-                String shotName = stoneStack.getHoverName().getString();
-                components.add(Component.translatable("tooltip.jiagureappear.shot", shotName)
-                        .withStyle(ChatFormatting.GRAY));
-            }
-        }
-        super.appendHoverText(stack, context, components, tooltipFlag);
     }
 
     @Override

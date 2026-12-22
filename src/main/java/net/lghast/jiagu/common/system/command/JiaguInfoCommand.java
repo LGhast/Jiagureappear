@@ -30,15 +30,19 @@ public class JiaguInfoCommand {
     }
 
     public static int executeInfo(CommandSourceStack source, String input) {
-        if (!CharacterInfo.CHARACTER_DATA.containsKey(input)) {
-            source.sendFailure(
-                    Component.literal("“" + input + "”")
-                            .append(Component.translatable("commands.jiaguinfo.not_found"))
-                            .withStyle(ChatFormatting.RED)
-            );
-            return 0;
+        if (CharacterInfo.hasCharacter(input)) {
+            showInfo(source, input);
+            return 1;
         }
+        source.sendFailure(
+                Component.literal("“" + input + "”")
+                        .append(Component.translatable("commands.jiaguinfo.not_found"))
+                        .withStyle(ChatFormatting.RED)
+        );
+        return 0;
+    }
 
+    private static void showInfo(CommandSourceStack source, String input) {
         source.sendSuccess(() ->
                 Component.literal("“" + input + "”:"), false
         );
@@ -86,6 +90,5 @@ public class JiaguInfoCommand {
             source.sendSuccess(() -> assemblyComponent, false);
         }
 
-        return 1;
     }
 }

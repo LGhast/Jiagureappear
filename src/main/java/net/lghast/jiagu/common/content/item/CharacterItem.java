@@ -1,22 +1,20 @@
 package net.lghast.jiagu.common.content.item;
 
-import net.lghast.jiagu.config.ClientConfig;
-import net.lghast.jiagu.character.CharacterInfo;
 import net.lghast.jiagu.register.system.ModDataComponents;
 import net.minecraft.ChatFormatting;
-import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.component.CustomData;
-import net.neoforged.api.distmarker.Dist;
-import net.neoforged.fml.loading.FMLEnvironment;
 
 import javax.annotation.ParametersAreNonnullByDefault;
 import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
 
 @ParametersAreNonnullByDefault
 public class CharacterItem extends Item{
@@ -31,23 +29,56 @@ public class CharacterItem extends Item{
         super(properties.stacksTo(64).component(ModDataComponents.INSCRIPTION, DEFAULT_INSCRIPTION));
     }
 
-    public static String getInscription(ItemStack stack){
-        String inscription = stack.get(ModDataComponents.INSCRIPTION.get());
-        if (inscription != null) {
-            return inscription;
+    @Override
+    public void verifyComponentsAfterLoad(ItemStack stack) {
+        if (hasExplicitInscription(stack)) {
+            return;
         }
-        CustomData customData = stack.get(DataComponents.CUSTOM_DATA);
-        if (customData != null) {
-            CompoundTag tag = customData.copyTag();
-            if (tag.contains(LEGACY_INSCRIPTION_KEY)) {
-                return tag.getString(LEGACY_INSCRIPTION_KEY);
+        String legacyInscription = getLegacyInscription(stack);
+        if (legacyInscription == null) {
+            return;
+        }
+        setInscription(stack, legacyInscription);
+    }
+
+    public static String getInscription(ItemStack stack){
+        String explicitInscription = getInscriptionPatch(stack).orElse(null);
+        if (explicitInscription != null) {
+            return explicitInscription;
+        }
+        String legacyInscription = getLegacyInscription(stack);
+        return Objects.requireNonNullElse(legacyInscription, DEFAULT_INSCRIPTION);
+    }
+
+    private static boolean hasExplicitInscription(ItemStack stack) {
+        return getInscriptionPatch(stack).isPresent();
+    }
+
+    private static Optional<String> getInscriptionPatch(ItemStack stack) {
+        for (var entry : stack.getComponentsPatch().entrySet()) {
+            if (entry.getKey() == ModDataComponents.INSCRIPTION.get()) {
+                return entry.getValue().map(value -> (String) value);
             }
         }
-        return DEFAULT_INSCRIPTION;
+        return Optional.empty();
+    }
+
+    private static String getLegacyInscription(ItemStack stack) {
+        CustomData customData = stack.get(DataComponents.CUSTOM_DATA);
+        if (customData == null) {
+            return null;
+        }
+        CompoundTag tag = customData.copyTag();
+        if (!tag.contains(LEGACY_INSCRIPTION_KEY, Tag.TAG_STRING)) {
+            return null;
+        }
+        String inscription = tag.getString(LEGACY_INSCRIPTION_KEY);
+        return inscription.isEmpty() ? null : inscription;
     }
 
     public static void setInscription(ItemStack stack, String inscription){
         stack.set(ModDataComponents.INSCRIPTION.get(), inscription);
+        CustomData.update(DataComponents.CUSTOM_DATA, stack, tag -> tag.remove(LEGACY_INSCRIPTION_KEY));
     }
 
     public static void setInscription(ItemStack stack, char inscription){
@@ -72,7 +103,6 @@ public class CharacterItem extends Item{
     @Override
     public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> components, TooltipFlag tooltipFlag) {
         String inscription = getInscription(stack);
-        boolean isNormalInscription = false;
         switch (inscription) {
             case DEFAULT_INSCRIPTION:
                 components.add(Component.translatable("tooltip.jiagureappear.character_item_default")
@@ -97,55 +127,8 @@ public class CharacterItem extends Item{
             default:
                 components.add(Component.translatable("tooltip.jiagureappear.character_item", inscription)
                         .withStyle(ChatFormatting.GRAY));
-                isNormalInscription = true;
                 break;
         }
-        if (isNormalInscription && shouldShowStructureInfo()) {
-            if (ClientConfig.DISPLAY_DISASSEMBLY_INFO.get()) {
-                String from = CharacterInfo.getCharacterDisassembly(inscription);
-                if (from != null) {
-                    components.add(Component.translatable("item.jiagureappear.character.from", from)
-                            .withStyle(ChatFormatting.GRAY));
-                }
-            }
-
-            if (ClientConfig.DISPLAY_ASSEMBLY_INFO.get()) {
-                String to = CharacterInfo.getCharacterAssemblySimple(inscription);
-                if (!to.isEmpty()) {
-                    char[] toChars = to.toCharArray();
-                    if (toChars.length <= 9) {
-                        StringBuilder stringBuilder = new StringBuilder();
-                        for (char c : toChars) {
-                            stringBuilder.append(c).append(" ");
-                        }
-                        components.add(Component.translatable("item.jiagureappear.character.to", stringBuilder.toString().trim())
-                                .withStyle(ChatFormatting.GRAY));
-                    } else {
-                        components.add(Component.translatable("item.jiagureappear.character.to_long")
-                                .withStyle(ChatFormatting.GRAY));
-                        int groupCount = (toChars.length + 8) / 9;
-
-                        for (int i = 0; i < groupCount; i++) {
-                            StringBuilder stringBuilder = new StringBuilder();
-                            int start = i * 9;
-                            int end = Math.min(start + 9, toChars.length);
-                            for (int j = start; j < end; j++) {
-                                stringBuilder.append(toChars[j]).append(" ");
-                            }
-                            components.add(Component.literal(stringBuilder.toString().trim())
-                                    .withStyle(ChatFormatting.GRAY));
-                        }
-                    }
-                }
-            }
-        }
         super.appendHoverText(stack, context, components, tooltipFlag);
-    }
-
-    private static boolean shouldShowStructureInfo() {
-        if (!ClientConfig.DISPLAY_STRUCTURE_INFO_WHEN_SHIFT.get()) {
-            return true;
-        }
-        return FMLEnvironment.dist == Dist.CLIENT && Screen.hasShiftDown();
     }
 }

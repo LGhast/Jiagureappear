@@ -1,6 +1,7 @@
 package net.lghast.jiagu.client.cache;
 
 import net.lghast.jiagu.idiom.IdiomDescriptionLoader;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.network.chat.Component;
 
@@ -26,7 +27,8 @@ public final class IdiomDescriptionCache {
         if (cached != null) {
             return cached;
         }
-        String description = IdiomDescriptionLoader.load(idiomId, language);
+        String description = IdiomDescriptionLoader.load(
+                Minecraft.getInstance().getResourceManager(), idiomId, language);
         String[] pages;
         if (description == null || description.isEmpty()) {
             pages = NO_PAGES;
@@ -95,6 +97,11 @@ public final class IdiomDescriptionCache {
             }
         }
         return lines;
+    }
+
+    public static void clear() {
+        PAGES.clear();
+        LAYOUTS.clear();
     }
 
     private static boolean isPunctuation(char c) {

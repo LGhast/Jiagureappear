@@ -49,6 +49,7 @@
   "block.jiagureappear.rubbing_table.lack_characters": "甲骨文物品不足",
   "block.jiagureappear.rubbing_table.wrong_item_offhand": "請在副手持有適合拓印的物品",
   "block.jiagureappear.rubbing_table.talisman_without_enchantment": "該符籙的魔咒已經消散",
+  "block.jiagureappear.rubbing_table.no_lzh_name": "此符籙的魔咒沒有文言名，無法拓印",
   "block.jiagureappear.rubbing_table.not_support_enchantment": "主手物品不支持此魔咒",
   "block.jiagureappear.rubbing_table.wrong_item_mainhand": "副手物品不可拓印",
   "block.jiagureappear.sour_berry_bush": "酸漿果叢",

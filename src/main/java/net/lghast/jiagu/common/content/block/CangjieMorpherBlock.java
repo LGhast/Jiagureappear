@@ -119,7 +119,7 @@ public class CangjieMorpherBlock extends AbstractDeviceBlock {
                 if (content.isEmpty()) continue;
 
                 String morpherResult = CharacterResolver.morpherResult(content);
-                if (morpherResult == null) continue;
+                if (morpherResult == null || morpherResult.isEmpty()) continue;
 
                 int count = hasInfinitePapyrus ? content.getCount() : Math.min(content.getCount(), remainingMaterials);
                 if (count <= 0) continue;

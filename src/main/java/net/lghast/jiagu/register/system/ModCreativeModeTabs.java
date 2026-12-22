@@ -88,7 +88,7 @@ public class ModCreativeModeTabs {
                     .displayItems((itemDisplayParameters,output)->{
                         List<String> stone = new ArrayList<>();
                         List<String> copper = new ArrayList<>();
-                        for (Map.Entry<String, CharacterInfo.CharacterData> entry : CharacterInfo.CHARACTER_DATA.entrySet()) {
+                        for (Map.Entry<String, CharacterInfo.CharacterData> entry : CharacterInfo.characterData().entrySet()) {
                             int value = entry.getValue().intValue();
                             if (value < 1000) {
                                 if (!CharacterInfo.canBeDisassembled(entry.getKey())) {

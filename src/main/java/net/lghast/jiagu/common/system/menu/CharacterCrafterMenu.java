@@ -174,51 +174,23 @@ public class CharacterCrafterMenu extends AbstractContainerMenu {
 
     @Nullable
     private String findAssemblyMatch() {
-        Set<String> candidates = CharacterInfo.disassemblableCharacters();
+        List<String> grid = new ArrayList<>(GRID_COUNT);
+        for (int i = GRID_START; i < GRID_START + GRID_COUNT; i++) {
+            ItemStack stack = this.craftContainer.getItem(i);
+            grid.add(stack.isEmpty() ? null : CharacterItem.getInscription(stack));
+        }
 
         String best = null;
         int bestSize = -1;
-        for (String candidate : candidates) {
+        for (String candidate : CharacterInfo.findAssemblyCandidates(grid)) {
             List<String> components = CharacterInfo.getComponents(candidate);
             if (components == null || components.isEmpty()) continue;
-            if (components.size() <= bestSize) continue;
-            List<String> layout = CharacterResolver.layout(candidate);
-            if (matchesGridTranslated(layout)) {
+            if (components.size() > bestSize) {
                 best = candidate;
                 bestSize = components.size();
             }
         }
         return best;
-    }
-
-    private boolean matchesGridTranslated(List<String> layout) {
-        for (int dx = -2; dx <= 2; dx++) {
-            for (int dy = -2; dy <= 2; dy++) {
-                if (matchesAt(layout, dx, dy)) return true;
-            }
-        }
-        return false;
-    }
-
-    private boolean matchesAt(List<String> layout, int dx, int dy) {
-        for (int y = 0; y < 3; y++) {
-            for (int x = 0; x < 3; x++) {
-                String expected = layout.get(y * 3 + x);
-                int gx = x + dx;
-                int gy = y + dy;
-                if (expected == null) {
-                    if (gx < 0 || gx >= 3 || gy < 0 || gy >= 3) continue;
-                    ItemStack stack = this.craftContainer.getItem(gy * 3 + gx);
-                    if (!stack.isEmpty()) return false;
-                } else {
-                    if (gx < 0 || gx >= 3 || gy < 0 || gy >= 3) return false;
-                    ItemStack stack = this.craftContainer.getItem(gy * 3 + gx);
-                    if (stack.isEmpty()) return false;
-                    if (!expected.equals(CharacterItem.getInscription(stack))) return false;
-                }
-            }
-        }
-        return true;
     }
 
     private static ItemStack createCharacterStack(String inscription) {

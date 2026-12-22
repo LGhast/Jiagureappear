@@ -624,8 +624,8 @@
   "舌": {
     "value": 139,
     "identifier": "she_tongue",
-    "structure": "VERTICAL",
-    "components": ["complex", "口"]
+    "structure": "VERTICAL_LONG",
+    "components": ["simple", "simple", "口"]
   },
   "言": {
     "value": 140,
@@ -1097,7 +1097,7 @@
     "value": 245,
     "identifier": "ren_blade",
     "structure": "VERTICAL",
-    "components": ["simple", "刀"]
+    "components": ["simple2", "刀"]
   },
   "冖": {
     "value": 246,
@@ -1730,8 +1730,8 @@
   "非": {
     "value": 1070,
     "identifier": "fei_not",
-    "structure": "HORIZONTAL_LONG",
-    "components": ["人", "reversal", "人"]
+    "structure": "SAME",
+    "components": ["北"]
   },
   "沒": {
     "value": 1071,
@@ -1820,8 +1820,8 @@
   "戍": {
     "value": 1085,
     "identifier": "shu_guard",
-    "structure": "HORIZONTAL",
-    "components": ["人", "戈"]
+    "structure": "VERTICAL",
+    "components": ["戈", "人"]
   },
   "罔": {
     "value": 1086,
@@ -3110,8 +3110,8 @@
   "畫": {
     "value": 1300,
     "identifier": "hua_paint",
-    "structure": "VERTICAL",
-    "components": ["聿", "complex"]
+    "structure": "ARROW",
+    "components": ["聿", "simple", "simple"]
   },
   "欮": {
     "value": 1301,

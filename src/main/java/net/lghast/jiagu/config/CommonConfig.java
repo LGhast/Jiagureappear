@@ -71,17 +71,17 @@ public class CommonConfig {
         CHARACTER_MAPPINGS = BUILDER
                 .comment("甲骨文物品额外纹理映射，用于自定义新增甲骨文物品的纹理。除更改此配置外还需添加和修改相应物品模型JSON文件",
                         "Extra Jiagu item texture mapping, used to customize the texture of Jiagu Item. In addition to modifying this configuration, the corresponding item model JSON files must also be added or modified.",
-                        "格式为 字符,小数,纹理图片文件名",
-                        "Format: character, decimal, texture image filename",
-                        "e.g. [\"舌,139.0,she_tongue\", \"言,140.0,yan_speak\"]",
-                        "此处小数也表示物品品质，1~999为石质，1000~1999为铁质，2000~2999为金质，3000~3999为钻石质，6000~6999为铜质",
-                        "The decimal value also represents the item's quality: 1-999 corresponds to Stone, 1000-1999 to Iron, 2000-2999 to Gold, 3000-3999 to Diamond, and 6000-6999 to Copper.")
+                        "格式为 字符,整数,纹理图片文件名（旧版小数写法仍可读取，向下取整）",
+                        "Format: character, integer, texture image filename (legacy decimal values are still accepted and truncated)",
+                        "e.g. [\"舌,139,she_tongue\", \"言,140,yan_speak\"]",
+                        "此处数值也表示物品品质，0~999为石质，1000~1999为铁质，2000~2999为金质，3000~3999为钻石质，6000~6999为铜质",
+                        "The value also represents the item's quality: 0-999 corresponds to Stone, 1000-1999 to Iron, 2000-2999 to Gold, 3000-3999 to Diamond, and 6000-6999 to Copper.")
                 .translation(CONFIG_PREFIX + "character_mappings")
                 .defineList(
                         List.of("character_mappings"),
                         Arrays::asList,
                         null,
-                        it -> it instanceof String && ((String) it).matches("^[^,]+,-?\\d*(?:\\.\\d+)?,[a-z_]+$"),
+                        it -> it instanceof String && ((String) it).matches("^[^,]+,\\d+(?:\\.\\d+)?,[a-z0-9_.-]+$"),
                         null
                 );
 

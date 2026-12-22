@@ -61,6 +61,9 @@ public class JianSwordAmethyst extends SwordItem {
 
                     if(serverLevel.random.nextFloat() < chance){
                         String entityName = entityKilled instanceof Player? "戲者" : ModUtils.modifyName(entityKilled);
+                        if (entityName == null || entityName.isEmpty()) {
+                            return;
+                        }
                         for (int i = 0; i < entityName.length(); i++) {
                             char c = entityName.charAt(i);
                             ItemStack characterItem = new ItemStack(ModItems.CHARACTER_ITEM.get());

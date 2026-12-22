@@ -1,11 +1,7 @@
 package net.lghast.jiagu.common.content.item;
 
 import net.lghast.jiagu.register.content.ModItems;
-import net.lghast.jiagu.utils.ModUtils;
-import net.minecraft.ChatFormatting;
-import net.minecraft.client.Minecraft;
 import net.minecraft.core.component.DataComponents;
-import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
@@ -17,8 +13,6 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.*;
 import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.level.Level;
-import net.neoforged.api.distmarker.Dist;
-import net.neoforged.fml.loading.FMLEnvironment;
 import org.jetbrains.annotations.NotNull;
 
 import javax.annotation.ParametersAreNonnullByDefault;
@@ -99,6 +93,10 @@ public abstract class PrescriptionUserItem extends Item {
         return ItemStack.EMPTY;
     }
 
+    public MobEffect getContainedPrescriptionEffect(ItemStack stack) {
+        return PrescriptionItem.getEffect(getFirstPrescriptionFromItemStack(stack));
+    }
+
     protected void updatePrescriptionInItemStack(ItemStack stack, ItemStack updatedPrescription) {
         ItemContainerContents containerContents = stack.get(DataComponents.CONTAINER);
         if (containerContents != null) {
@@ -135,31 +133,4 @@ public abstract class PrescriptionUserItem extends Item {
         return true;
     }
 
-    @Override
-    public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> components, TooltipFlag tooltipFlag) {
-        super.appendHoverText(stack, context, components, tooltipFlag);
-        ItemStack prescriptionStack = getFirstPrescriptionFromItemStack(stack);
-        MobEffect effect = PrescriptionItem.getEffect(prescriptionStack);
-        if(effect!= null) {
-            String lzhName = ModUtils.modifyName(effect);
-            if (lzhName == null) {
-                lzhName = effect.getDisplayName().getString();
-            }
-            if (isLzhLanguage()) {
-                components.add(Component.translatable("tooltip.jiagureappear.prescription_lzh", lzhName)
-                        .withStyle(ChatFormatting.GRAY));
-            } else {
-                components.add(Component.translatable("tooltip.jiagureappear.prescription", lzhName, effect.getDisplayName())
-                        .withStyle(ChatFormatting.GRAY));
-            }
-        }else{
-            components.add(Component.translatable("tooltip.jiagureappear.prescription_no")
-                    .withStyle(ChatFormatting.DARK_GRAY));
-        }
-    }
-
-    private static boolean isLzhLanguage() {
-        return FMLEnvironment.dist == Dist.CLIENT
-                && "lzh".equals(Minecraft.getInstance().getLanguageManager().getSelected());
-    }
 }

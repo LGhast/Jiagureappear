@@ -21,6 +21,7 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.ItemLike;
 import net.minecraft.world.level.block.BaseEntityBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.*;
@@ -98,7 +99,7 @@ public class RubbingMachineBlock extends AbstractDeviceBlock {
             }
 
             String rubbingName = ModUtils.modifyName(reference);
-            if(rubbingName == null){
+            if(rubbingName == null || rubbingName.isEmpty()){
                 rubbingFailure(level, pos);
                 return;
             }
@@ -113,10 +114,8 @@ public class RubbingMachineBlock extends AbstractDeviceBlock {
             int maxCount = getMaxCount(requiredChars, availableChars, totalInk);
 
             if (maxCount > 0) {
-                ItemStack result = new ItemStack(reference.getItem(), maxCount);
                 Vec3 spawnPos = Vec3.atCenterOf(pos).relative(direction, 0.7);
-
-                DefaultDispenseItemBehavior.spawnItem(level, result, 6, direction, spawnPos);
+                spawnResults(level, reference.getItem(), maxCount, direction, spawnPos);
                 level.playSound(null, pos, SoundEvents.CHISELED_BOOKSHELF_PICKUP, SoundSource.BLOCKS, 1.0F, 1.0F);
                 spawnParticles(level, pos);
 
@@ -126,6 +125,17 @@ public class RubbingMachineBlock extends AbstractDeviceBlock {
             } else {
                 rubbingFailure(level, pos);
             }
+        }
+    }
+
+    private void spawnResults(ServerLevel level, ItemLike item, int count,
+                              Direction direction, Vec3 spawnPos) {
+        int maxStackSize = new ItemStack(item).getMaxStackSize();
+        int remaining = count;
+        while (remaining > 0) {
+            int stackSize = Math.min(remaining, maxStackSize);
+            DefaultDispenseItemBehavior.spawnItem(level, new ItemStack(item, stackSize), 6, direction, spawnPos);
+            remaining -= stackSize;
         }
     }
 

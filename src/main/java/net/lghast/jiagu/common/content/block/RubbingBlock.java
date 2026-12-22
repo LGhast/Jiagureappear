@@ -108,7 +108,7 @@ public class RubbingBlock extends HorizontalDirectionalBlock{
 
     private void normalRub(ServerLevel serverLevel, BlockPos pos, ServerPlayer player, ItemStack offHandItem, ItemStack mainHandItem){
         String rubbingName = ModUtils.modifyName(offHandItem);
-        if(rubbingName == null) {
+        if(rubbingName == null || rubbingName.isEmpty()) {
             player.displayClientMessage(Component.translatable("block.jiagureappear.rubbing_table.wrong_item_mainhand"),true);
             return;
         }
@@ -142,7 +142,13 @@ public class RubbingBlock extends HorizontalDirectionalBlock{
             return;
         }
 
-        Map<Character, Integer> requiredChars = getRequiredCharacters(spell.spellName());
+        String spellName = spell.spellName();
+        if (spellName == null || spellName.isEmpty()) {
+            player.displayClientMessage(Component.translatable("block.jiagureappear.rubbing_table.no_lzh_name"), true);
+            return;
+        }
+
+        Map<Character, Integer> requiredChars = getRequiredCharacters(spellName);
         Map<Character, Integer> availableChars = findAvailableCharacters(player, requiredChars.keySet());
 
         if (hasEnoughCharacters(requiredChars, availableChars)) {
@@ -244,12 +250,11 @@ public class RubbingBlock extends HorizontalDirectionalBlock{
 
     @Override
     protected @NotNull BlockState mirror(BlockState pState, Mirror pMirror) {
-        return pState.rotate(pMirror.getRotation(pState.getValue(FACING)));
+        return pState.setValue(FACING, pMirror.mirror(pState.getValue(FACING)));
     }
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
         builder.add(FACING);
-
     }
 }

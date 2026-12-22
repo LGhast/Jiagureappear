@@ -3,6 +3,7 @@ package net.lghast.jiagu.common.system.datacomponent;
 import net.lghast.jiagu.utils.ModUtils;
 import net.minecraft.core.Holder;
 import net.minecraft.world.item.enchantment.Enchantment;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.Objects;
 import java.util.Optional;
@@ -18,8 +19,8 @@ public record Spell(Optional<Holder<Enchantment>> enchantment, int level) {
         this(Optional.of(enchantment), level);
     }
 
-    public String spellName() {
-        return enchantment.map(holder -> ModUtils.modifyName(holder, level)).orElse("");
+    public @Nullable String spellName() {
+        return enchantment.map(holder -> ModUtils.modifyName(holder, level)).orElse(null);
     }
 
     @Override

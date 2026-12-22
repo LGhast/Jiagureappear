@@ -49,6 +49,7 @@
   "block.jiagureappear.rubbing_table.lack_characters": "Objets-caractères insuffisants.",
   "block.jiagureappear.rubbing_table.wrong_item_offhand": "Vous feriez mieux de tenir dans votre main secondaire un objet adapté au frottage.",
   "block.jiagureappear.rubbing_table.talisman_without_enchantment": "L'enchantement sur ce talisman s'est estompé",
+  "block.jiagureappear.rubbing_table.no_lzh_name": "Cet enchantement n'a pas de nom en chinois classique et ne peut pas être frotté.",
   "block.jiagureappear.rubbing_table.not_support_enchantment": "L'objet dans votre main principale ne prend pas en charge l'enchantement de votre talisman.",
   "block.jiagureappear.rubbing_table.wrong_item_mainhand": "L'objet tenu dans votre main secondaire ne peut pas être frotté.",
   "block.jiagureappear.sour_berry_bush": "Buisson de Baies Acides",

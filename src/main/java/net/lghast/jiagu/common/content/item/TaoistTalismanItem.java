@@ -45,9 +45,17 @@ public class TaoistTalismanItem extends Item {
         Spell spell = getSpell(stack);
         if(spell.isEmpty()) return;
 
-        components.add(Component.translatable("tooltip.jiagureappear.taoist_talisman", spell.spellName())
+        String spellName = spell.spellName();
+        if (spellName == null) {
+            Holder<Enchantment> enchantment = spell.getEnchantment();
+            if (enchantment == null) {
+                return;
+            }
+            spellName = Enchantment.getFullname(enchantment, spell.level()).getString();
+        }
+
+        components.add(Component.translatable("tooltip.jiagureappear.taoist_talisman", spellName)
                 .withStyle(ChatFormatting.GRAY));
         super.appendHoverText(stack,context,components,tooltipFlag);
     }
 }
-

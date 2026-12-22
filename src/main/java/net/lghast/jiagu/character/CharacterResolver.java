@@ -17,12 +17,14 @@ public final class CharacterResolver {
     private CharacterResolver() {}
 
     public static List<String> layout(String inscription) {
-        List<String> components = CharacterInfo.getComponents(inscription);
+        return layout(CharacterInfo.getComponents(inscription), CharacterInfo.getStructure(inscription));
+    }
+
+    public static List<String> layout(List<String> components, CharacterStructure structure) {
         if (components == null || components.isEmpty()) {
             return Collections.nCopies(9, null);
         }
 
-        CharacterStructure structure = CharacterInfo.getStructure(inscription);
         if (structure != null) {
             List<String> layout = structure.getComponentList(components);
             if (layout.size() == 9) {
@@ -43,7 +45,11 @@ public final class CharacterResolver {
     public static String morpherResult(ItemStack stack) {
         if (stack.is(ModItems.TAOIST_TALISMAN)) {
             Spell spell = TaoistTalismanItem.getSpell(stack);
-            return spell.isEmpty() ? ModUtils.modifyName(stack) : spell.spellName();
+            if (spell.isEmpty()) {
+                return ModUtils.modifyName(stack);
+            }
+            String spellName = spell.spellName();
+            return spellName == null || spellName.isEmpty() ? null : spellName;
         }
         if (stack.is(ModItems.PRESCRIPTION)) {
             MobEffect effect = PrescriptionItem.getEffect(stack);

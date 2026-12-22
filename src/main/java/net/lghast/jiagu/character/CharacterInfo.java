@@ -1,7 +1,7 @@
 package net.lghast.jiagu.character;
 
 import net.lghast.jiagu.common.content.item.CharacterItem;
-import net.lghast.jiagu.config.CommonConfig;
+import net.lghast.jiagu.config.SyncedServerConfig;
 import net.lghast.jiagu.register.content.ModItems;
 import net.lghast.jiagu.utils.ModUtils;
 import net.minecraft.network.chat.Component;
@@ -22,20 +22,18 @@ import java.util.concurrent.atomic.AtomicInteger;
  */
 public class CharacterInfo {
     private static final Logger LOGGER = LogManager.getLogger();
+    private static final Object LOCK = new Object();
 
     public record CharacterData(int intValue, String identifier) {}
     public record StructureData(CharacterStructure structure, List<String> components) {}
 
-    public static final Map<String, CharacterData> CHARACTER_DATA = new HashMap<>();
-    public static final Map<String, StructureData> CHARACTER_COMPONENTS = new HashMap<>();
-    public static final Map<String, String> COUNTERPARTS = new HashMap<>();
-
-    private static volatile Map<String,String> extraComponents = new HashMap<>();
-    private static volatile Map<String,CharacterData> extraData = new HashMap<>();
+    private static volatile Map<String, CharacterData> baseData = Map.of();
+    private static volatile Map<String, StructureData> baseComponents = Map.of();
+    private static volatile Map<String, String> baseCounterparts = Map.of();
+    private static volatile Map<String, List<String>> extraComponents = Map.of();
+    private static volatile Map<String, CharacterData> extraData = Map.of();
+    private static volatile Snapshot snapshot = Snapshot.empty();
     private static final AtomicInteger REVISION = new AtomicInteger();
-
-    private static final List<String> inscriptionsLucky = new ArrayList<>();
-    private static final List<String> inscriptionsLuckyAdvanced = new ArrayList<>();
 
     static {
         loadCoreData();
@@ -43,10 +41,16 @@ public class CharacterInfo {
 
     private static void loadCoreData() {
         JsonCharacterLoader.CharacterJsonData data = JsonCharacterLoader.loadAll();
-        CHARACTER_DATA.putAll(data.characterData());
-        CHARACTER_COMPONENTS.putAll(data.characterComponents());
+        Map<String, CharacterData> dataMap = copyData(data.characterData());
+        Map<String, StructureData> componentMap = copyStructureData(data.characterComponents());
+        Map<String, String> counterpartMap = copyCounterparts(JsonCounterpartLoader.loadAll());
 
-        COUNTERPARTS.putAll(JsonCounterpartLoader.loadAll());
+        synchronized (LOCK) {
+            baseData = dataMap;
+            baseComponents = componentMap;
+            baseCounterparts = counterpartMap;
+            rebuildSnapshotLocked();
+        }
     }
 
     /**
@@ -54,26 +58,13 @@ public class CharacterInfo {
      * foreign scripts, are registered in character.json; unknown ones return 0.
      */
     public static int getIntValue(String character) {
-        CharacterData extraCharacterData = extraData.get(character);
-        if(extraCharacterData != null){
-            return extraCharacterData.intValue;
-        }
-
-        CharacterData data = CHARACTER_DATA.get(character);
+        CharacterData data = snapshot.data().get(character);
         return data == null ? 0 : data.intValue();
     }
 
     public static String getIdentifier(String character) {
-        CharacterData extraCharacterData = extraData.get(character);
-        if (extraCharacterData != null){
-            return extraCharacterData.identifier;
-        }
-
-        CharacterData data = CHARACTER_DATA.get(character);
-        if (data == null) {
-            return CharacterItem.DEFAULT_INSCRIPTION;
-        }
-        return data.identifier();
+        CharacterData data = snapshot.data().get(character);
+        return data == null ? CharacterItem.DEFAULT_INSCRIPTION : data.identifier();
     }
 
     /**
@@ -114,35 +105,40 @@ public class CharacterInfo {
     }
 
     public static boolean canBeDisassembled(String inscription){
-        return getComponents(inscription) != null;
+        return snapshot.components().containsKey(inscription);
     }
 
     public static Set<String> disassemblableCharacters() {
-        Set<String> characters = new LinkedHashSet<>(CHARACTER_COMPONENTS.keySet());
-        characters.addAll(extraComponents.keySet());
-        return characters;
+        return snapshot.components().keySet();
     }
 
     public static List<String> getComponents(String inscription){
-        String extraString = extraComponents.get(inscription);
-        if(extraString != null){
-            List<String> extraList = Arrays.stream(extraString.split(",")).toList();
-            if(!extraList.isEmpty()){
-                return extraList;
-            }
-        }
-
-        StructureData data = CHARACTER_COMPONENTS.get(inscription);
-        if(data !=null){
-            return data.components;
-        }
-        return null;
+        StructureData data = snapshot.components().get(inscription);
+        return data == null ? null : data.components();
     }
 
     public static CharacterStructure getStructure(String inscription){
-        StructureData data = CHARACTER_COMPONENTS.get(inscription);
-        if (data == null) return null;
-        return data.structure;
+        StructureData data = snapshot.components().get(inscription);
+        return data == null ? null : data.structure();
+    }
+
+    public static Map<String, CharacterData> characterData() {
+        return snapshot.data();
+    }
+
+    public static boolean hasCharacter(String inscription) {
+        return snapshot.data().containsKey(inscription);
+    }
+
+    public static List<String> findAssemblyCandidates(List<String> grid) {
+        if (grid == null || grid.size() != 9) {
+            return List.of();
+        }
+        String key = layoutKey(grid);
+        if (key == null) {
+            return List.of();
+        }
+        return snapshot.assemblyIndex().getOrDefault(key, List.of());
     }
 
     /**
@@ -150,36 +146,49 @@ public class CharacterInfo {
      * Component format: "字=a,b". Data format: "字,int,identifier".
      */
     public static void reloadFromConfig() {
-        Map<String, String> newComponentMap = new HashMap<>();
-        List<? extends String> componentMappings = CommonConfig.CHARACTER_DISASSEMBLING_MAPPINGS.get();
+        Map<String, List<String>> newComponentMap = new HashMap<>();
+        List<String> componentMappings = SyncedServerConfig.characterDisassemblingMappings();
         for (String mapping : componentMappings) {
             try {
                 String[] parts = mapping.split("=");
                 if (parts.length != 2) continue;
                 if (parts[0] != null && parts[1] !=null) {
-                    newComponentMap.put(parts[0], parts[1]);
+                    newComponentMap.put(parts[0], List.of(parts[1].split(",")));
                 }
             } catch (Exception e) {
                 LOGGER.warn("Invalid component mapping: {}", mapping);
             }
         }
-        extraComponents = newComponentMap;
+
         Map<String, CharacterData> newDataMap = new HashMap<>();
-        List<? extends String> dataMappings = CommonConfig.CHARACTER_MAPPINGS.get();
+        List<String> dataMappings = SyncedServerConfig.characterMappings();
         for (String mapping : dataMappings) {
             try {
                 String[] parts = mapping.split(",");
                 if (parts.length != 3) continue;
                 if (parts[0] != null && parts[1] !=null && parts[2] !=null) {
-                    int value = Integer.parseInt(parts[1]);
-                    newDataMap.put(parts[0], new CharacterData(value, parts[2]));
+                    double rawValue = Double.parseDouble(parts[1]);
+                    if (!Double.isFinite(rawValue) || rawValue < 0 || rawValue >= 7000) {
+                        LOGGER.warn("Character value out of range: {}", mapping);
+                        continue;
+                    }
+                    if (!parts[2].matches("[a-z0-9_.-]+")) {
+                        LOGGER.warn("Invalid character identifier: {}", mapping);
+                        continue;
+                    }
+                    newDataMap.put(parts[0], new CharacterData((int) rawValue, parts[2]));
                 }
             } catch (Exception e) {
                 LOGGER.warn("Invalid character data mapping: {}", mapping);
             }
         }
-        extraData = newDataMap;
-        REVISION.incrementAndGet();
+
+        synchronized (LOCK) {
+            extraComponents = Collections.unmodifiableMap(newComponentMap);
+            extraData = Collections.unmodifiableMap(newDataMap);
+            rebuildSnapshotLocked();
+            REVISION.incrementAndGet();
+        }
     }
 
     public static int revision() {
@@ -187,36 +196,30 @@ public class CharacterInfo {
     }
 
     public static void applyData(JsonCharacterLoader.CharacterJsonData data, Map<String, String> counterparts) {
-        synchronized (CharacterInfo.class) {
-            CHARACTER_DATA.clear();
-            CHARACTER_DATA.putAll(data.characterData());
-            CHARACTER_COMPONENTS.clear();
-            CHARACTER_COMPONENTS.putAll(data.characterComponents());
-            COUNTERPARTS.clear();
-            COUNTERPARTS.putAll(counterparts);
-            inscriptionsLucky.clear();
-            inscriptionsLuckyAdvanced.clear();
+        Map<String, CharacterData> dataMap = copyData(data.characterData());
+        Map<String, StructureData> componentMap = copyStructureData(data.characterComponents());
+        Map<String, String> counterpartMap = copyCounterparts(counterparts);
+
+        synchronized (LOCK) {
+            baseData = dataMap;
+            baseComponents = componentMap;
+            baseCounterparts = counterpartMap;
+            rebuildSnapshotLocked();
             REVISION.incrementAndGet();
         }
     }
 
     public static String getCharacterAssembly(String searchValue){
         StringBuilder result = new StringBuilder();
-        for (String key : disassemblableCharacters()) {
-            List<String> valueList = getComponents(key);
-            if(valueList == null) continue;
-            if (valueList.contains(searchValue)) {
-                result.append(key).append(" ");
-            }
+        for (String key : snapshot.charactersByComponent().getOrDefault(searchValue, Set.of())) {
+            result.append(key).append(" ");
         }
         return ModUtils.insertLineBreaks(result.toString().trim(), 14);
     }
 
     public static List<ItemStack> getCharacterItemAssembly(String searchValue) {
         List<ItemStack> result = new ArrayList<>();
-        for (String key : disassemblableCharacters()) {
-            List<String> valueList = getComponents(key);
-            if (valueList == null || !valueList.contains(searchValue)) continue;
+        for (String key : snapshot.charactersByComponent().getOrDefault(searchValue, Set.of())) {
             ItemStack stack = new ItemStack(ModItems.CHARACTER_ITEM.asItem());
             CharacterItem.setInscription(stack, key);
             result.add(stack);
@@ -227,13 +230,9 @@ public class CharacterInfo {
 
     public static String getCharacterAssemblySimple(String searchValue){
         StringBuilder result = new StringBuilder();
-        for (String key : disassemblableCharacters()) {
-            if(key.length()>1) continue;
-            List<String> valueList = getComponents(key);
-            if(valueList == null) continue;
-            if (valueList.contains(searchValue)) {
-                result.append(key);
-            }
+        for (String key : snapshot.charactersByComponent().getOrDefault(searchValue, Set.of())) {
+            if (key.length() > 1) continue;
+            result.append(key);
         }
         return result.toString();
     }
@@ -296,43 +295,162 @@ public class CharacterInfo {
         return convertedComponents;
     }
 
-    private static void inscriptionsLuckyInitialize(){
-        for (Map.Entry<String, CharacterData> entry : CHARACTER_DATA.entrySet()) {
-            int value = entry.getValue().intValue;
-            if(value<1000){
-                String key = entry.getKey();
-                inscriptionsLuckyAdvanced.add(key);
-                if(!CHARACTER_COMPONENTS.containsKey(key)){
-                    inscriptionsLucky.add(key);
-                }
-            }
-        }
-    }
-
     public static String getLuckyInscription(RandomSource random){
-        if(inscriptionsLucky.isEmpty()){
-            inscriptionsLuckyInitialize();
+        List<String> inscriptions = snapshot.lucky();
+        if (inscriptions.isEmpty()) {
+            return CharacterItem.DEFAULT_INSCRIPTION;
         }
-        return inscriptionsLucky.get(random.nextInt(inscriptionsLucky.size()));
+        return inscriptions.get(random.nextInt(inscriptions.size()));
     }
 
     public static String getLuckyInscriptionAdvanced(RandomSource random){
-        if(inscriptionsLuckyAdvanced.isEmpty()){
-            inscriptionsLuckyInitialize();
+        List<String> inscriptions = snapshot.luckyAdvanced();
+        if (inscriptions.isEmpty()) {
+            return CharacterItem.DEFAULT_INSCRIPTION;
         }
-        return inscriptionsLuckyAdvanced.get(random.nextInt(inscriptionsLuckyAdvanced.size()));
+        return inscriptions.get(random.nextInt(inscriptions.size()));
     }
 
     public static String getLuckyInscriptionAny(RandomSource random){
-        List<String> keys = new ArrayList<>(CHARACTER_COMPONENTS.keySet());
-        if (keys.isEmpty()) return CharacterItem.DEFAULT_INSCRIPTION;
-        return keys.get(random.nextInt(keys.size()));
+        List<String> inscriptions = snapshot.luckyAny();
+        if (inscriptions.isEmpty()) {
+            return CharacterItem.DEFAULT_INSCRIPTION;
+        }
+        return inscriptions.get(random.nextInt(inscriptions.size()));
     }
 
     public static String counterpart(String inscription){
-        if(COUNTERPARTS.containsKey(inscription)){
-            return COUNTERPARTS.get(inscription);
+        return snapshot.counterparts().getOrDefault(inscription, inscription);
+    }
+
+    private static void rebuildSnapshotLocked() {
+        Map<String, CharacterData> effectiveData = new LinkedHashMap<>(baseData);
+        effectiveData.putAll(extraData);
+
+        Map<String, StructureData> effectiveComponents = new LinkedHashMap<>();
+        for (Map.Entry<String, StructureData> entry : baseComponents.entrySet()) {
+            StructureData base = entry.getValue();
+            List<String> components = extraComponents.getOrDefault(entry.getKey(), base.components());
+            effectiveComponents.put(entry.getKey(), new StructureData(base.structure(), components));
         }
-        return inscription;
+        for (Map.Entry<String, List<String>> entry : extraComponents.entrySet()) {
+            if (!effectiveComponents.containsKey(entry.getKey())) {
+                effectiveComponents.put(entry.getKey(), new StructureData(null, entry.getValue()));
+            }
+        }
+
+        Map<String, Set<String>> charactersByComponent = new HashMap<>();
+        Map<String, List<String>> assemblyIndex = new HashMap<>();
+        for (Map.Entry<String, StructureData> entry : effectiveComponents.entrySet()) {
+            String character = entry.getKey();
+            StructureData structureData = entry.getValue();
+            List<String> components = structureData.components();
+            for (String component : components) {
+                charactersByComponent
+                        .computeIfAbsent(component, ignored -> new LinkedHashSet<>())
+                        .add(character);
+            }
+            List<String> layout = CharacterResolver.layout(components, structureData.structure());
+            String key = layoutKey(layout);
+            if (key != null) {
+                assemblyIndex.computeIfAbsent(key, ignored -> new ArrayList<>()).add(character);
+            }
+        }
+
+        Map<String, Set<String>> immutableCharactersByComponent = new HashMap<>();
+        for (Map.Entry<String, Set<String>> entry : charactersByComponent.entrySet()) {
+            immutableCharactersByComponent.put(
+                    entry.getKey(),
+                    Collections.unmodifiableSet(new LinkedHashSet<>(entry.getValue())));
+        }
+
+        Map<String, List<String>> immutableAssemblyIndex = new HashMap<>();
+        for (Map.Entry<String, List<String>> entry : assemblyIndex.entrySet()) {
+            immutableAssemblyIndex.put(entry.getKey(), List.copyOf(entry.getValue()));
+        }
+
+        List<String> lucky = new ArrayList<>();
+        List<String> luckyAdvanced = new ArrayList<>();
+        for (Map.Entry<String, CharacterData> entry : baseData.entrySet()) {
+            int value = entry.getValue().intValue();
+            if (value < 1000) {
+                String character = entry.getKey();
+                luckyAdvanced.add(character);
+                if (!baseComponents.containsKey(character)) {
+                    lucky.add(character);
+                }
+            }
+        }
+
+        snapshot = new Snapshot(
+                Collections.unmodifiableMap(effectiveData),
+                Collections.unmodifiableMap(effectiveComponents),
+                baseCounterparts,
+                Collections.unmodifiableMap(immutableAssemblyIndex),
+                Collections.unmodifiableMap(immutableCharactersByComponent),
+                List.copyOf(lucky),
+                List.copyOf(luckyAdvanced),
+                List.copyOf(baseComponents.keySet())
+        );
+    }
+
+    private static String layoutKey(List<String> layout) {
+        int minX = 3;
+        int minY = 3;
+        boolean hasComponent = false;
+        for (int y = 0; y < 3; y++) {
+            for (int x = 0; x < 3; x++) {
+                if (layout.get(y * 3 + x) != null) {
+                    hasComponent = true;
+                    minX = Math.min(minX, x);
+                    minY = Math.min(minY, y);
+                }
+            }
+        }
+        if (!hasComponent) {
+            return null;
+        }
+
+        StringBuilder key = new StringBuilder();
+        for (int y = 0; y < 3; y++) {
+            for (int x = 0; x < 3; x++) {
+                String component = layout.get(y * 3 + x);
+                if (component != null) {
+                    key.append(x - minX).append(',').append(y - minY).append('=').append(component).append(';');
+                }
+            }
+        }
+        return key.toString();
+    }
+
+    private static Map<String, CharacterData> copyData(Map<String, CharacterData> source) {
+        return Collections.unmodifiableMap(new LinkedHashMap<>(source));
+    }
+
+    private static Map<String, StructureData> copyStructureData(Map<String, StructureData> source) {
+        Map<String, StructureData> result = new LinkedHashMap<>();
+        for (Map.Entry<String, StructureData> entry : source.entrySet()) {
+            StructureData data = entry.getValue();
+            result.put(entry.getKey(), new StructureData(data.structure(), List.copyOf(data.components())));
+        }
+        return Collections.unmodifiableMap(result);
+    }
+
+    private static Map<String, String> copyCounterparts(Map<String, String> source) {
+        return Collections.unmodifiableMap(new LinkedHashMap<>(source));
+    }
+
+    private record Snapshot(Map<String, CharacterData> data,
+                            Map<String, StructureData> components,
+                            Map<String, String> counterparts,
+                            Map<String, List<String>> assemblyIndex,
+                            Map<String, Set<String>> charactersByComponent,
+                            List<String> lucky,
+                            List<String> luckyAdvanced,
+                            List<String> luckyAny) {
+        private static Snapshot empty() {
+            return new Snapshot(Map.of(), Map.of(), Map.of(), Map.of(), Map.of(),
+                    List.of(), List.of(), List.of());
+        }
     }
 }

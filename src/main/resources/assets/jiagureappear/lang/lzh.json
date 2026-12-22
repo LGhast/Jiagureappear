@@ -49,6 +49,7 @@
   "block.jiagureappear.rubbing_table.lack_characters": "漢字之物不足",
   "block.jiagureappear.rubbing_table.wrong_item_offhand": "宜持相合之物於左手以拓之",
   "block.jiagureappear.rubbing_table.talisman_without_enchantment": "此符之靈盡散矣",
+  "block.jiagureappear.rubbing_table.no_lzh_name": "此符之靈無文言名，不可拓也",
   "block.jiagureappear.rubbing_table.not_support_enchantment": "右手之物，此符之靈，不相合矣",
   "block.jiagureappear.rubbing_table.wrong_item_mainhand": "此物不可拓也",
   "block.jiagureappear.sour_berry_bush": "酸莓叢",

@@ -2,7 +2,7 @@ package net.lghast.jiagu.lzh;
 
 import net.lghast.jiagu.common.content.item.PrescriptionItem;
 import net.lghast.jiagu.common.system.data.JiaguDataSource;
-import net.lghast.jiagu.config.CommonConfig;
+import net.lghast.jiagu.config.SyncedServerConfig;
 import net.lghast.jiagu.register.content.ModItems;
 import net.lghast.jiagu.utils.ModUtils;
 import net.minecraft.core.Holder;
@@ -38,6 +38,11 @@ public class LzhMappings {
     private static volatile Map<ResourceLocation, String> effectCache = Map.of();
     private static volatile Map<ResourceLocation, String> eggCache = Map.of();
     private static volatile Map<ResourceLocation, ResourceLocation> receiverCache = Map.of();
+    private static volatile Map<Character, List<ResourceLocation>> itemCharIndex = Map.of();
+    private static volatile Map<Character, List<ResourceLocation>> potionCharIndex = Map.of();
+    private static volatile Map<Character, List<ResourceLocation>> eggCharIndex = Map.of();
+    private static volatile Map<Character, List<ResourceLocation>> effectCharIndex = Map.of();
+    private static volatile Map<Character, List<ResourceLocation>> enchantmentCharIndex = Map.of();
 
     private static volatile boolean initialized = false;
     private static final AtomicInteger REVISION = new AtomicInteger();
@@ -77,12 +82,12 @@ public class LzhMappings {
         Map<String, String> effects = new HashMap<>(loaded.get(JsonLzhLoader.Category.EFFECT));
         Map<String, String> receivers = new HashMap<>(loadedReceivers);
 
-        applyConfigMappings(CommonConfig.ITEM_LZH.get(), items);
-        applyConfigMappings(CommonConfig.ENTITY_LZH.get(), entities);
-        applyConfigMappings(CommonConfig.ENCHANTMENT_LZH.get(), enchantments);
-        applyConfigMappings(CommonConfig.EFFECT_LZH.get(), effects);
-        applyConfigMappings(CommonConfig.POTION_LZH.get(), potions);
-        applyConfigMappings(CommonConfig.RECEIVER_MAPPINGS.get(), receivers);
+        applyConfigMappings(SyncedServerConfig.itemLzh(), items);
+        applyConfigMappings(SyncedServerConfig.entityLzh(), entities);
+        applyConfigMappings(SyncedServerConfig.enchantmentLzh(), enchantments);
+        applyConfigMappings(SyncedServerConfig.effectLzh(), effects);
+        applyConfigMappings(SyncedServerConfig.potionLzh(), potions);
+        applyConfigMappings(SyncedServerConfig.receiverMappings(), receivers);
 
         Map<ResourceLocation, String> itemsById = new HashMap<>();
         Map<ResourceLocation, String> eggsById = new HashMap<>();
@@ -111,6 +116,11 @@ public class LzhMappings {
         effectCache = Collections.unmodifiableMap(toIdMap(effects));
         eggCache = Collections.unmodifiableMap(eggsById);
         receiverCache = Collections.unmodifiableMap(receiversById);
+        itemCharIndex = buildCharIndex(itemCache);
+        potionCharIndex = buildCharIndex(potionCache);
+        eggCharIndex = buildCharIndex(eggCache);
+        effectCharIndex = buildCharIndex(effectCache);
+        enchantmentCharIndex = buildCharIndex(enchantmentCache);
     }
 
     public static int revision() {
@@ -126,6 +136,23 @@ public class LzhMappings {
             }
         }
         return result;
+    }
+
+    private static Map<Character, List<ResourceLocation>> buildCharIndex(Map<ResourceLocation, String> source) {
+        Map<Character, Set<ResourceLocation>> grouped = new HashMap<>();
+        for (Map.Entry<ResourceLocation, String> entry : source.entrySet()) {
+            for (char character : entry.getValue().toCharArray()) {
+                grouped.computeIfAbsent(character, ignored -> new LinkedHashSet<>()).add(entry.getKey());
+            }
+        }
+
+        Map<Character, List<ResourceLocation>> result = new HashMap<>();
+        for (Map.Entry<Character, Set<ResourceLocation>> entry : grouped.entrySet()) {
+            List<ResourceLocation> locations = new ArrayList<>(entry.getValue());
+            ModUtils.sortResourceLocation(locations);
+            result.put(entry.getKey(), List.copyOf(locations));
+        }
+        return Collections.unmodifiableMap(result);
     }
 
     private static void applyConfigMappings(List<? extends String> mappings, Map<String, String> targetMap) {
@@ -261,19 +288,11 @@ public class LzhMappings {
         if (inscription.length() != 1) return new ArrayList<>();
 
         ensureInitialized();
-        List<ResourceLocation> rlList = new ArrayList<>();
-
-        for (Map.Entry<ResourceLocation, String> entry : itemCache.entrySet()) {
-            if (entry.getValue().contains(inscription)) {
-                rlList.add(entry.getKey());
-            }
-        }
+        List<ResourceLocation> rlList = itemCharIndex.getOrDefault(inscription.charAt(0), List.of());
 
         List<ItemStack> itemList = new ArrayList<>();
 
         if (!rlList.isEmpty()) {
-            ModUtils.sortResourceLocation(rlList);
-
             for (ResourceLocation location : rlList) {
                 if (location.getPath().equals("character")) continue;
                 itemList.add(new ItemStack(BuiltInRegistries.ITEM.get(location)));
@@ -281,17 +300,11 @@ public class LzhMappings {
         }
 
         if (!inscription.equals("劑")) {
-            List<ResourceLocation> potionList = new ArrayList<>();
-            for (Map.Entry<ResourceLocation, String> entry : potionCache.entrySet()) {
-                if (entry.getValue().contains(inscription)) {
-                    potionList.add(entry.getKey());
-                }
-            }
+            List<ResourceLocation> potionList = potionCharIndex.getOrDefault(inscription.charAt(0), List.of());
             if (!potionList.isEmpty()) {
-                ModUtils.sortResourceLocation(potionList);
                 for (ResourceLocation location : potionList) {
                     Potion potion = BuiltInRegistries.POTION.get(location);
-                    if (potion == null) break;
+                    if (potion == null) continue;
 
                     ItemStack potionStack = new ItemStack(Items.POTION);
                     potionStack.set(DataComponents.POTION_CONTENTS,
@@ -307,16 +320,9 @@ public class LzhMappings {
         if (inscription.length() != 1) return new ArrayList<>();
 
         ensureInitialized();
-        List<ResourceLocation> rlList = new ArrayList<>();
-
-        for (Map.Entry<ResourceLocation, String> entry : eggCache.entrySet()) {
-            if (entry.getValue().contains(inscription)) {
-                rlList.add(entry.getKey());
-            }
-        }
+        List<ResourceLocation> rlList = eggCharIndex.getOrDefault(inscription.charAt(0), List.of());
 
         if (rlList.isEmpty()) return new ArrayList<>();
-        ModUtils.sortResourceLocation(rlList);
 
         List<ItemStack> itemList = new ArrayList<>();
         for (ResourceLocation location : rlList) {
@@ -330,16 +336,9 @@ public class LzhMappings {
         if (inscription.length() != 1) return new ArrayList<>();
 
         ensureInitialized();
-        List<ResourceLocation> rlList = new ArrayList<>();
-
-        for (Map.Entry<ResourceLocation, String> entry : effectCache.entrySet()) {
-            if (entry.getValue().contains(inscription)) {
-                rlList.add(entry.getKey());
-            }
-        }
+        List<ResourceLocation> rlList = effectCharIndex.getOrDefault(inscription.charAt(0), List.of());
 
         if (rlList.isEmpty()) return new ArrayList<>();
-        ModUtils.sortResourceLocation(rlList);
 
         List<ItemStack> itemList = new ArrayList<>();
         for (ResourceLocation location : rlList) {
@@ -362,16 +361,9 @@ public class LzhMappings {
         if (inscription.length() != 1) return new ArrayList<>();
 
         ensureInitialized();
-        List<ResourceLocation> rlList = new ArrayList<>();
-
-        for (Map.Entry<ResourceLocation, String> entry : enchantmentCache.entrySet()) {
-            if (entry.getValue().contains(inscription)) {
-                rlList.add(entry.getKey());
-            }
-        }
+        List<ResourceLocation> rlList = enchantmentCharIndex.getOrDefault(inscription.charAt(0), List.of());
 
         if (rlList.isEmpty()) return new ArrayList<>();
-        ModUtils.sortResourceLocation(rlList);
 
         List<ItemStack> itemList = new ArrayList<>();
         for (ResourceLocation location : rlList) {

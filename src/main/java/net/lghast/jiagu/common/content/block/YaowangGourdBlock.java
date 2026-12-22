@@ -1,29 +1,12 @@
 package net.lghast.jiagu.common.content.block;
 
 import com.mojang.serialization.MapCodec;
-import net.lghast.jiagu.client.screen.YaowangGourdScreen;
 import net.lghast.jiagu.common.content.blockentity.YaowangGourdBlockEntity;
-import net.lghast.jiagu.common.content.item.CharacterItem;
-import net.lghast.jiagu.common.content.item.PrescriptionItem;
-import net.lghast.jiagu.common.system.advancement.YaowangTrigger;
-import net.lghast.jiagu.register.content.ModItems;
-import net.lghast.jiagu.utils.ModUtils;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.Holder;
-import net.minecraft.core.particles.ParticleTypes;
-import net.minecraft.core.registries.Registries;
-import net.minecraft.network.chat.Component;
-import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.sounds.SoundEvents;
-import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.Containers;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.effect.MobEffect;
-import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
@@ -38,7 +21,6 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import org.jetbrains.annotations.NotNull;
 
 import javax.annotation.ParametersAreNonnullByDefault;
-import java.util.*;
 
 @ParametersAreNonnullByDefault
 public class YaowangGourdBlock extends BaseEntityBlock {
@@ -87,7 +69,7 @@ public class YaowangGourdBlock extends BaseEntityBlock {
 
     @Override
     protected @NotNull BlockState mirror(BlockState state, Mirror mirror) {
-        return state.rotate(mirror.getRotation(state.getValue(FACING)));
+        return state.setValue(FACING, mirror.mirror(state.getValue(FACING)));
     }
 
     @Override

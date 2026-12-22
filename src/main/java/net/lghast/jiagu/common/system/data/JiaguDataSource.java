@@ -101,15 +101,6 @@ public final class JiaguDataSource {
         return result;
     }
 
-    public static boolean hasNoData() {
-        for (String folder : FOLDERS) {
-            if (!files(folder).isEmpty()) {
-                return false;
-            }
-        }
-        return true;
-    }
-
     public static void setFromNetwork(Map<String, Map<String, String>> folders) {
         Map<String, Map<String, String>> copy = new LinkedHashMap<>();
         for (String folder : FOLDERS) {
@@ -117,6 +108,11 @@ public final class JiaguDataSource {
             copy.put(folder, files == null ? Map.of() : Collections.unmodifiableMap(new LinkedHashMap<>(files)));
         }
         networkFiles = Collections.unmodifiableMap(copy);
+        invalidate();
+    }
+
+    public static void clearNetworkData() {
+        networkFiles = null;
         invalidate();
     }
 

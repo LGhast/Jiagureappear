@@ -180,9 +180,10 @@ public class JiaguLackCommand {
                 continue;
             }
             total.merge(inscription, 1, Integer::sum);
-            if (!CharacterInfo.CHARACTER_DATA.containsKey(inscription)) {
-                missing.merge(inscription, 1, Integer::sum);
+            if (CharacterInfo.hasCharacter(inscription)) {
+                continue;
             }
+            missing.merge(inscription, 1, Integer::sum);
         }
     }
 }

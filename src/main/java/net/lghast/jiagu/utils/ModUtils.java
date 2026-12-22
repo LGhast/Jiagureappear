@@ -45,7 +45,8 @@ public class ModUtils {
         if(name == null){
             return null;
         }
-        return name.replace(" ", "").replace("“", "").replace("”", "").replace("·", "");
+        String modifiedName = name.replace(" ", "").replace("“", "").replace("”", "").replace("·", "");
+        return modifiedName.isEmpty() ? null : modifiedName;
     }
 
     public static String modifyName(ItemStack stack){
@@ -62,6 +63,9 @@ public class ModUtils {
 
     public static String modifyName(Entity entity){
         String base = LzhMappings.getLzhName(entity);
+        if (base == null) {
+            return null;
+        }
         if(entity.getType().is(ModTags.OVIS) && entity instanceof AgeableMob mob && mob.isBaby()){
             base = base.replace("羊", "羔");
         }

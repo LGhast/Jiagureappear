@@ -95,7 +95,7 @@ public class CangjieDingTripodBlock extends HorizontalDirectionalBlock {
 
     private void normalTransfer(ServerLevel serverLevel, BlockPos pos, Player player,ItemStack mainHandItem,ItemStack offHandItem){
         String morpherResult = CharacterResolver.morpherResult(mainHandItem);
-        if(morpherResult == null) {
+        if(morpherResult == null || morpherResult.isEmpty()) {
             player.displayClientMessage(Component.translatable("block.jiagureappear.cangjie_ding_tripod.wrong_item"),true);
             return;
         }

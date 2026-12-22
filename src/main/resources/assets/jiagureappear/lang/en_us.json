@@ -49,6 +49,7 @@
   "block.jiagureappear.rubbing_table.lack_characters": "Inadequate character items.",
   "block.jiagureappear.rubbing_table.wrong_item_offhand": "You'd better hold an item suitable for rubbing in your offhand.",
   "block.jiagureappear.rubbing_table.talisman_without_enchantment": "The enchantment on this talisman has faded away",
+  "block.jiagureappear.rubbing_table.no_lzh_name": "This enchantment has no Classical Chinese name and cannot be rubbed.",
   "block.jiagureappear.rubbing_table.not_support_enchantment": "The item in your main hand doesn't support the enchantment from your talisman.",
   "block.jiagureappear.rubbing_table.wrong_item_mainhand": "The item held in your offhand can't be rubbed.",
   "block.jiagureappear.sour_berry_bush": "Sour Berry Bush",

@@ -10,7 +10,7 @@ import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 public class NetworkRegistry {
     @SubscribeEvent
     public static void registerPayloadHandlers(RegisterPayloadHandlersEvent event) {
-        PayloadRegistrar registrar = event.registrar("1.0");
+        PayloadRegistrar registrar = event.registrar("1.1");
 
         registrar.playToServer(
                 OpenPrescriptionGuiPayload.TYPE,

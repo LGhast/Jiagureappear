@@ -1,28 +1,38 @@
 package net.lghast.jiagu.idiom;
 
 import net.lghast.jiagu.JiaguReappear;
-import net.neoforged.fml.ModList;
-import net.neoforged.neoforgespi.language.IModFileInfo;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.packs.resources.Resource;
+import net.minecraft.server.packs.resources.ResourceManager;
 
 import java.io.IOException;
-import java.net.URL;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
+import java.io.Reader;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 public class IdiomDescriptionLoader {
-    public static String load(String idiomId, String lang) {
+    public static String load(ResourceManager resourceManager, String idiomId, String lang) {
+        if (resourceManager == null) {
+            return null;
+        }
         for (String candidate : getLanguageCandidates(lang)) {
-            Path file = findResource("assets/jiagureappear/idioms/" + candidate + "/" + idiomId + ".txt");
-            if (file != null && Files.isRegularFile(file)) {
-                try {
-                    return Files.readString(file, StandardCharsets.UTF_8);
-                } catch (IOException e) {
-                    return null;
+            ResourceLocation location = ResourceLocation.fromNamespaceAndPath(
+                    JiaguReappear.MOD_ID, "idioms/" + candidate + "/" + idiomId + ".txt");
+            Optional<Resource> resource = resourceManager.getResource(location);
+            if (resource.isEmpty()) {
+                continue;
+            }
+            try (Reader reader = resource.get().openAsReader()) {
+                StringBuilder builder = new StringBuilder();
+                char[] buffer = new char[4096];
+                int read;
+                while ((read = reader.read(buffer)) >= 0) {
+                    builder.append(buffer, 0, read);
                 }
+                return builder.toString();
+            } catch (IOException e) {
+                return null;
             }
         }
         return null;
@@ -36,24 +46,5 @@ public class IdiomDescriptionLoader {
         candidates.add("zh_tw");
         candidates.add("zh_cn");
         return candidates.stream().distinct().toList();
-    }
-
-    private static Path findResource(String resourcePath) {
-        IModFileInfo modFileInfo = ModList.get().getModFileById(JiaguReappear.MOD_ID);
-        if (modFileInfo != null) {
-            Path path = modFileInfo.getFile().findResource(resourcePath);
-            if (path != null && Files.exists(path)) {
-                return path;
-            }
-        }
-
-        try {
-            URL url = JiaguReappear.class.getClassLoader().getResource(resourcePath);
-            if (url != null) {
-                return Paths.get(url.toURI());
-            }
-        } catch (Exception ignored) {}
-
-        return null;
     }
 }
