@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.9.4
+
+- Added a block outline for the Cangjie Jade Burin: blocks that can be turned into Jiagu inscriptions are highlighted with a green outline.
+- Enhanced compatibility with the Elemenix mod by syncing the Classical Chinese (lzh) names of its new items.
+- Corrected several Assembly recipes, removing conflicts caused by duplicate recipes.
+- Fixed an issue where extra items placed during Assembly could still be treated as a valid recipe and consumed along with it.
+- Fixed the Rubbing Machine producing invalid stack sizes when outputting multiple unstackable items.
+- Fixed an issue where the Lei-Stones Amethyst Inscription's stone projectile appeared to come from behind the player's head. It now spawns in front of the player's view.
+- Fixed an issue where legacy Jiagu inscriptions did not migrate correctly; old inscriptions are now retained.
+- In multiplayer, configuration and Classical Chinese (lzh) names now follow the server, and local settings are restored after leaving the server.
+- Fixed issues in some interfaces when items, entities, or enchantments lack Classical Chinese (lzh) names.
+- Character values in the configuration now accept legacy decimal values, invalid entries are skipped, and characters added through configuration now appear reliably in the Dictionary, Creative tabs, and commands.
+- Idiom descriptions can now be overridden or supplemented by resource packs, and the description cache refreshes after resources are reloaded.
+- Optimized the Dictionary screen, including replacing the Lookup mode section buttons with checkboxes.
+- Refactored tooltip handling, Dictionary widgets, and data lookup logic for better performance, stability, and maintainability.
+
 ## 1.9.3
 
 - Fixed datapacks not applying custom characters, simplified-to-traditional mappings, idioms, Classical Chinese (lzh) names, or enchantment receiver mappings. Changes now take effect after `/reload`, clients stay in sync with the server in multiplayer, and invalid entries in data files are skipped with a log entry instead of affecting other content.

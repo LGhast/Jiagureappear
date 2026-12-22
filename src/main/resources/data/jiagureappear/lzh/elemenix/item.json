@@ -38,5 +38,21 @@
   "optical_capturer": "攬暉爐",
   "elemenic_infuser": "注元械",
   "elemenic_enricher": "匯元械",
-  "elemenic_ejector": "湧元械"
+  "elemenic_ejector": "湧元械",
+  "analytical_wrench": "洞悉搬子",
+  "memory_registrar": "銘匯通典",
+  "piston_pump": "唧筒",
+  "predecessors_bequest": "先輩遺澤",
+  "printer_nozzle": "印械口",
+  "wrench": "搬子",
+  "elemenic_channel": "元管",
+  "elemenic_comparator": "較元儀",
+  "elemenic_deconstructor": "離元械",
+  "elemenic_outlet": "元口",
+  "elemenic_pressurized_outlet": "汲元口",
+  "elemenic_shunt": "篩元械",
+  "elemenic_tank": "元罐",
+  "memorizer_replicator": "繕寫械",
+  "substance_printer": "印物械",
+  "witchcraft_printer": "印巫械"
 }

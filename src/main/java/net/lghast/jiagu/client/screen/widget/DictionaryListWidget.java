@@ -1,5 +1,6 @@
-package net.lghast.jiagu.client.screen;
+package net.lghast.jiagu.client.screen.widget;
 
+import net.lghast.jiagu.client.screen.LookupSection;
 import net.lghast.jiagu.common.content.item.CharacterItem;
 import net.lghast.jiagu.common.content.item.PrescriptionItem;
 import net.lghast.jiagu.utils.ModUtils;
@@ -179,7 +180,10 @@ public class DictionaryListWidget extends AbstractWidget {
             case RELATED_ITEMS -> LzhMappings.getLzhName(stack);
             case RELATED_ENCHANTMENTS -> stack.getDisplayName().getString().replace("[", "").replace("]", "");
             case RELATED_EFFECTS -> ModUtils.modifyName(PrescriptionItem.getEffect(stack));
-            case RELATED_ENTITIES -> ModUtils.modifyName(stack).replace("孳", "").replace("之卵", "");
+            case RELATED_ENTITIES -> {
+                String name = ModUtils.modifyName(stack);
+                yield name == null ? null : name.replace("孳", "").replace("之卵", "");
+            }
         };
         return text == null ? Component.translatable("gui.jiagureappear.dictionary.unknown").getString() : text;
     }
@@ -245,7 +249,7 @@ public class DictionaryListWidget extends AbstractWidget {
         narrationElementOutput.add(NarratedElementType.TITLE, Component.translatable("gui.jiagureappear.dictionary"));
     }
 
-    private class CharacterButton extends AbstractButton {
+    private static class CharacterButton extends AbstractButton {
         private final Consumer<String> onItemClick;
 
         public CharacterButton(int x, int y, int width, int height, String text, Consumer<String> onItemClick) {

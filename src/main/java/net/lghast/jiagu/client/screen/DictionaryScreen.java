@@ -1,5 +1,6 @@
 package net.lghast.jiagu.client.screen;
 
+import net.lghast.jiagu.client.screen.widget.*;
 import net.lghast.jiagu.common.content.item.CharacterItem;
 import net.lghast.jiagu.common.system.menu.DictionaryMenu;
 import net.lghast.jiagu.register.content.ModItems;
@@ -13,13 +14,9 @@ import net.lghast.jiagu.register.system.ModAttachments;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
-import net.minecraft.client.gui.components.AbstractButton;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
-import net.minecraft.client.gui.narration.NarratedElementType;
-import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
-import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvents;
@@ -79,6 +76,7 @@ public class DictionaryScreen extends AbstractContainerScreen<DictionaryMenu> {
     private static final int SECTION_BUTTON_START_X = 32;
     private static final int SECTION_BUTTON_START_Y = 52;
     private static final int SECTION_BUTTON_SPACING = 18;
+    private static final int SECTION_CHECKBOX_WIDTH = 120;
     private static final int TEXT_OFFSET_X = 16;
 
     private static final int RECIPE_TITLE_X = 179;
@@ -91,9 +89,6 @@ public class DictionaryScreen extends AbstractContainerScreen<DictionaryMenu> {
     private static final int BOOKMARK_X = 2;
     private static final int BOOKMARK_FIRST_Y = 17;
     private static final int BOOKMARK_SPACING = 11;
-    private static final int BOOKMARK_WIDTH = 7;
-    private static final int BOOKMARK_HEIGHT = 8;
-    private static final int BOOKMARKS_TEXTURE_HEIGHT = 24;
 
     private static final int LIST_MODE_X = 173;
     private static final int LIST_MODE_Y = 22;
@@ -132,7 +127,6 @@ public class DictionaryScreen extends AbstractContainerScreen<DictionaryMenu> {
     private static final int IDIOM_LIST_WIDTH = 103;
     private static final int IDIOMS_PER_PAGE = 7;
     private static final int IDIOM_ITEM_HEIGHT = 15;
-    private static final int IDIOM_FILTER_SIZE = 8;
     private static final int IDIOM_FILTER_Y = 41;
     private static final int IDIOM_FILTER_LEFT_X = 17;
     private static final int IDIOM_FILTER_RIGHT_X = 29;
@@ -152,7 +146,7 @@ public class DictionaryScreen extends AbstractContainerScreen<DictionaryMenu> {
     private Button nextPageButton;
     private final List<ClickableItem> clickableItems = new ArrayList<>();
 
-    private final List<Button> sectionButtons = new ArrayList<>();
+    private final List<LookupCheckbox> sectionCheckboxes = new ArrayList<>();
     private final Map<LookupSection, Boolean> sectionHasContent = new EnumMap<>(LookupSection.class);
     private LookupSection currentSection = LookupSection.DEFAULT;
 
@@ -181,20 +175,6 @@ public class DictionaryScreen extends AbstractContainerScreen<DictionaryMenu> {
     private int idiomDescriptionPage = 0;
     private Button idiomDescriptionPageButton;
 
-    private static class ClickableItem {
-        private final Rect2i area;
-        private final String character;
-
-        public ClickableItem(int x, int y, String character) {
-            this.area = new Rect2i(x, y, 16, 16);
-            this.character = character;
-        }
-
-        public boolean contains(double mouseX, double mouseY) {
-            return area.contains((int) mouseX, (int) mouseY);
-        }
-    }
-
     public DictionaryScreen(DictionaryMenu menu, Inventory playerInventory, Component title) {
         super(menu, playerInventory, title);
         this.imageWidth = GUI_WIDTH;
@@ -220,7 +200,7 @@ public class DictionaryScreen extends AbstractContainerScreen<DictionaryMenu> {
         this.searchBox.setResponder(this::onSearchTextChanged);
         this.addRenderableWidget(searchBox);
 
-        createSectionButtons();
+        createSectionCheckboxes();
         createBookmarkButtons();
         createQualityCheckboxes();
         createIdiomButtons();
@@ -249,34 +229,32 @@ public class DictionaryScreen extends AbstractContainerScreen<DictionaryMenu> {
         listWidget.setOnPageChange(this::updateButtonStates);
         applyLookup(lookupCache.get(currentSearchText));
         updateButtonStates();
-        for(Button button : sectionButtons){
-            button.active = false;
-        }
 
         rebuildListMode();
         rebuildIdiomEntries();
         updateTabVisibility();
     }
 
-    private void createSectionButtons() {
+    private void createSectionCheckboxes() {
         LookupSection[] sections = LookupSection.values();
 
         for (int i = 0; i < sections.length - 1; i++) {
             final LookupSection section = sections[i];
             final int buttonY = SECTION_BUTTON_START_Y + i * SECTION_BUTTON_SPACING;
 
-            Button button = Button.builder(Component.empty(), btn -> {
-                currentSection = section;
-                onSectionChanged();
-            }).bounds(
+            LookupCheckbox checkbox = new LookupCheckbox(
                     leftPos + SECTION_BUTTON_START_X,
                     topPos + buttonY,
-                    BUTTON_SIZE,
-                    BUTTON_SIZE
-            ).build();
+                    section,
+                    () -> currentSection == section,
+                    () -> {
+                        currentSection = section;
+                        onSectionChanged();
+                    });
+            checkbox.setWidth(SECTION_CHECKBOX_WIDTH);
 
-            this.sectionButtons.add(button);
-            this.addRenderableWidget(button);
+            this.sectionCheckboxes.add(checkbox);
+            this.addRenderableWidget(checkbox);
         }
     }
 
@@ -285,15 +263,19 @@ public class DictionaryScreen extends AbstractContainerScreen<DictionaryMenu> {
         for (int i = 0; i < tabs.length; i++) {
             DictionaryTab tab = tabs[i];
             int y = BOOKMARK_FIRST_Y + i * BOOKMARK_SPACING;
-            BookmarkButton button = new BookmarkButton(leftPos + BOOKMARK_X, topPos + y, tab);
+            BookmarkButton button = new BookmarkButton(
+                    leftPos + BOOKMARK_X, topPos + y, tab, BOOKMARKS_TEXTURE, this::switchTab);
             this.addRenderableWidget(button);
         }
     }
 
     private void createQualityCheckboxes() {
         for (int i = 0; i < QUALITY_KEYS.length; i++) {
+            final int index = i;
             int y = QUALITY_CHECKBOX_Y + i * QUALITY_CHECKBOX_SPACING;
-            QualityCheckbox checkbox = new QualityCheckbox(leftPos + QUALITY_CHECKBOX_X, topPos + y, i);
+            QualityCheckbox checkbox = new QualityCheckbox(
+                    leftPos + QUALITY_CHECKBOX_X, topPos + y, QUALITY_KEYS[index],
+                    () -> qualityFilters[index], () -> toggleQualityFilter(index));
             this.qualityCheckboxes.add(checkbox);
             this.addRenderableWidget(checkbox);
         }
@@ -309,9 +291,11 @@ public class DictionaryScreen extends AbstractContainerScreen<DictionaryMenu> {
         this.addRenderableWidget(idiomNextButton);
 
         this.idiomFilterCheckboxes.add(new IdiomFilterCheckbox(
-                leftPos + IDIOM_FILTER_LEFT_X, topPos + IDIOM_FILTER_Y, true));
+                leftPos + IDIOM_FILTER_LEFT_X, topPos + IDIOM_FILTER_Y, true,
+                () -> filterCollectedOnly, this::onIdiomFilterToggled));
         this.idiomFilterCheckboxes.add(new IdiomFilterCheckbox(
-                leftPos + IDIOM_FILTER_RIGHT_X, topPos + IDIOM_FILTER_Y, false));
+                leftPos + IDIOM_FILTER_RIGHT_X, topPos + IDIOM_FILTER_Y, false,
+                () -> filterUncollectedOnly, this::onIdiomFilterToggled));
         for (IdiomFilterCheckbox checkbox : idiomFilterCheckboxes) {
             this.addRenderableWidget(checkbox);
         }
@@ -321,6 +305,22 @@ public class DictionaryScreen extends AbstractContainerScreen<DictionaryMenu> {
                 .bounds(leftPos + IDIOM_DESCRIPTION_PAGE_BUTTON_X, topPos + IDIOM_DESCRIPTION_PAGE_BUTTON_Y,
                         BUTTON_SIZE, BUTTON_SIZE).build();
         this.addRenderableWidget(idiomDescriptionPageButton);
+    }
+
+    private void toggleQualityFilter(int index) {
+        qualityFilters[index] = !qualityFilters[index];
+        rebuildListMode();
+    }
+
+    private void onIdiomFilterToggled(boolean collectedFilter) {
+        if (collectedFilter) {
+            filterCollectedOnly = !filterCollectedOnly;
+            if (filterCollectedOnly) filterUncollectedOnly = false;
+        } else {
+            filterUncollectedOnly = !filterUncollectedOnly;
+            if (filterUncollectedOnly) filterCollectedOnly = false;
+        }
+        rebuildIdiomEntries();
     }
 
     private void rebuildIdiomEntries() {
@@ -530,8 +530,8 @@ public class DictionaryScreen extends AbstractContainerScreen<DictionaryMenu> {
         boolean idiom = currentTab == DictionaryTab.IDIOM;
         this.searchBox.visible = true;
         this.listWidget.visible = lookup;
-        for (Button button : sectionButtons) {
-            button.visible = lookup;
+        for (LookupCheckbox checkbox : sectionCheckboxes) {
+            checkbox.visible = lookup;
         }
         for (QualityCheckbox checkbox : qualityCheckboxes) {
             checkbox.visible = currentTab == DictionaryTab.LIST;
@@ -591,9 +591,11 @@ public class DictionaryScreen extends AbstractContainerScreen<DictionaryMenu> {
 
     private void updateItemList() {
         if (currentLookup == null || currentLookup.text().isEmpty()) {
-            listWidget.setSection(LookupSection.DEFAULT);
+            listWidget.setSection(currentSection);
+            listWidget.setItems(List.of());
             return;
         }
+        listWidget.setSection(currentSection);
         listWidget.setItems(currentLookup.items(currentSection));
     }
 
@@ -610,9 +612,6 @@ public class DictionaryScreen extends AbstractContainerScreen<DictionaryMenu> {
             nextPageButton.active = listWidget.hasNextPage();
         }
 
-        for(Button button : sectionButtons){
-            button.active = !currentSearchText.trim().isEmpty();
-        }
     }
 
     private void rebuildListMode() {
@@ -639,10 +638,14 @@ public class DictionaryScreen extends AbstractContainerScreen<DictionaryMenu> {
         clickableItems.clear();
 
         String modifiedText = currentLookup == null ? "" : currentLookup.text();
-        String key = CharacterInfo.canBeDisassembled(modifiedText) ? "gui.jiagureappear.dictionary.recipe" : "gui.jiagureappear.dictionary.no_recipe";
+        boolean canBeDisassembled = CharacterInfo.canBeDisassembled(modifiedText);
+        String key = canBeDisassembled ? "gui.jiagureappear.dictionary.recipe" : "gui.jiagureappear.dictionary.no_recipe";
         Component text = Component.translatable(key);
+        int titleX = canBeDisassembled
+                ? leftPos + RECIPE_TITLE_X
+                : leftPos + ITEM_PREVIEW_X + 8 - this.font.width(text) / 2;
         graphics.drawString(this.font, text,
-                leftPos + RECIPE_TITLE_X,
+                titleX,
                 topPos + RECIPE_TITLE_Y,
                 0xFF000000, false);
 
@@ -775,7 +778,7 @@ public class DictionaryScreen extends AbstractContainerScreen<DictionaryMenu> {
         if (currentTab == DictionaryTab.LOOKUP) {
             renderSectionButtonTexts(graphics);
 
-            if (currentSection == LookupSection.ASSEMBLY_RECIPE && !currentSearchText.trim().isEmpty()) {
+            if (currentSection == LookupSection.ASSEMBLY_RECIPE) {
                 renderRecipe(graphics, mouseX, mouseY);
             }
 
@@ -823,13 +826,9 @@ public class DictionaryScreen extends AbstractContainerScreen<DictionaryMenu> {
 
             int textX = leftPos + SECTION_BUTTON_START_X + TEXT_OFFSET_X;
 
-            boolean isSelected = section == currentSection;
             boolean hasContent = sectionHasContent.getOrDefault(section, false);
 
             Component textComponent = Component.literal(section.getDisplayName());
-            if (isSelected) {
-                textComponent = textComponent.copy().withStyle(ChatFormatting.ITALIC);
-            }
             textComponent = textComponent.copy().withStyle(hasContent ? ChatFormatting.BLACK : ChatFormatting.GRAY);
 
             graphics.drawString(this.font, textComponent, textX, textY + 2, 0xFFFFFF, false);
@@ -873,7 +872,7 @@ public class DictionaryScreen extends AbstractContainerScreen<DictionaryMenu> {
             if (currentTab == DictionaryTab.LOOKUP && currentSection == LookupSection.ASSEMBLY_RECIPE) {
                 for (ClickableItem clickableItem : clickableItems) {
                     if (clickableItem.contains(mouseX, mouseY)) {
-                        setSearchedCharacter(clickableItem.character);
+                        setSearchedCharacter(clickableItem.getCharacter());
                         if(minecraft != null && minecraft.player != null) {
                             minecraft.player.playSound(SoundEvents.UI_BUTTON_CLICK.value(), 0.5F, 1.0F);
                         }
@@ -901,7 +900,7 @@ public class DictionaryScreen extends AbstractContainerScreen<DictionaryMenu> {
                 for (ClickableItem clickableItem : idiomCharacterClickables) {
                     if (clickableItem.contains(mouseX, mouseY)) {
                         currentTab = DictionaryTab.LOOKUP;
-                        setSearchedCharacter(clickableItem.character);
+                        setSearchedCharacter(clickableItem.getCharacter());
                         updateTabVisibility();
                         return true;
                     }
@@ -969,110 +968,4 @@ public class DictionaryScreen extends AbstractContainerScreen<DictionaryMenu> {
         return super.mouseReleased(mouseX, mouseY, button);
     }
 
-    private class BookmarkButton extends AbstractButton {
-        private final DictionaryTab tab;
-
-        public BookmarkButton(int x, int y, DictionaryTab tab) {
-            super(x, y, BOOKMARK_WIDTH, BOOKMARK_HEIGHT, Component.empty());
-            this.tab = tab;
-        }
-
-        @Override
-        public void onPress() {
-            switchTab(tab);
-        }
-
-        @Override
-        protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-            int v = tab.ordinal() * BOOKMARK_HEIGHT;
-            graphics.blit(BOOKMARKS_TEXTURE, getX(), getY(), 0, v, BOOKMARK_WIDTH, BOOKMARK_HEIGHT,
-                    BOOKMARK_WIDTH, BOOKMARKS_TEXTURE_HEIGHT);
-
-            if (isHovered()) {
-                graphics.fill(getX(), getY(), getX() + BOOKMARK_WIDTH, getY() + BOOKMARK_HEIGHT, 0x66FFFFFF);
-                graphics.renderTooltip(Minecraft.getInstance().font,
-                        Component.translatable(tab.getTranslationKey()), mouseX, mouseY);
-            }
-        }
-
-        @Override
-        protected void updateWidgetNarration(NarrationElementOutput narrationElementOutput) {
-            narrationElementOutput.add(NarratedElementType.TITLE, Component.translatable(tab.getTranslationKey()));
-        }
-    }
-
-    private class QualityCheckbox extends AbstractButton {
-        private final int index;
-
-        public QualityCheckbox(int x, int y, int index) {
-            super(x, y, BUTTON_SIZE, BUTTON_SIZE, Component.empty());
-            this.index = index;
-        }
-
-        @Override
-        public void onPress() {
-            qualityFilters[index] = !qualityFilters[index];
-            rebuildListMode();
-        }
-
-        @Override
-        protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-            graphics.fill(getX(), getY(), getX() + BUTTON_SIZE, getY() + BUTTON_SIZE, 0xFF90764a);
-            graphics.fill(getX() + 1, getY() + 1, getX() + BUTTON_SIZE - 1, getY() + BUTTON_SIZE - 1, 0xFFbea884);
-            if (qualityFilters[index]) {
-                graphics.fill(getX() + 3, getY() + 3, getX() + BUTTON_SIZE - 3, getY() + BUTTON_SIZE - 3, 0xFFb0925f);
-            }
-            if (isHovered()) {
-                graphics.fill(getX(), getY(), getX() + BUTTON_SIZE, getY() + BUTTON_SIZE, 0x33FFFFFF);
-            }
-        }
-
-        @Override
-        protected void updateWidgetNarration(NarrationElementOutput narrationElementOutput) {
-            narrationElementOutput.add(NarratedElementType.TITLE, Component.translatable(QUALITY_KEYS[index]));
-        }
-    }
-
-    private class IdiomFilterCheckbox extends AbstractButton {
-        private final boolean collectedFilter;
-
-        public IdiomFilterCheckbox(int x, int y, boolean collectedFilter) {
-            super(x, y, IDIOM_FILTER_SIZE, IDIOM_FILTER_SIZE, Component.empty());
-            this.collectedFilter = collectedFilter;
-        }
-
-        @Override
-        public void onPress() {
-            if (collectedFilter) {
-                filterCollectedOnly = !filterCollectedOnly;
-                if (filterCollectedOnly) filterUncollectedOnly = false;
-            } else {
-                filterUncollectedOnly = !filterUncollectedOnly;
-                if (filterUncollectedOnly) filterCollectedOnly = false;
-            }
-            rebuildIdiomEntries();
-        }
-
-        @Override
-        protected void renderWidget(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-            boolean checked = collectedFilter ? filterCollectedOnly : filterUncollectedOnly;
-            graphics.fill(getX(), getY(), getX() + IDIOM_FILTER_SIZE, getY() + IDIOM_FILTER_SIZE, 0xFF90764a);
-            graphics.fill(getX() + 1, getY() + 1, getX() + IDIOM_FILTER_SIZE - 1, getY() + IDIOM_FILTER_SIZE - 1, 0xFFbea884);
-            if (checked) {
-                graphics.fill(getX() + 2, getY() + 2, getX() + IDIOM_FILTER_SIZE - 2, getY() + IDIOM_FILTER_SIZE - 2, 0xFFb0925f);
-            }
-            if (isHovered()) {
-                graphics.renderTooltip(Minecraft.getInstance().font,
-                        Component.translatable(collectedFilter
-                                ? "gui.jiagureappear.dictionary.idiom_filter_collected"
-                                : "gui.jiagureappear.dictionary.idiom_filter_uncollected"),
-                        mouseX, mouseY);
-            }
-        }
-
-        @Override
-        protected void updateWidgetNarration(NarrationElementOutput narrationElementOutput) {
-            narrationElementOutput.add(NarratedElementType.TITLE, Component.empty());
-        }
-    }
 }

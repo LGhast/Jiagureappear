@@ -17,6 +17,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import javax.annotation.ParametersAreNonnullByDefault;
 
@@ -38,13 +39,8 @@ public class CangjieJadeBurinItem extends Item {
                 return InteractionResult.FAIL;
             }
 
-            Item blockItem = state.getBlock().asItem();
-            if(blockItem == Items.AIR){
-                return InteractionResult.PASS;
-            }
-
-            String blockName = ModUtils.modifyName(new ItemStack(blockItem));
-            if(blockName == null || blockName.isEmpty()){
+            String blockName = getObtainableCharacters(state);
+            if(blockName == null){
                 return InteractionResult.PASS;
             }
 
@@ -62,5 +58,22 @@ public class CangjieJadeBurinItem extends Item {
         }
 
         return InteractionResult.sidedSuccess(level.isClientSide);
+    }
+
+    public static boolean canObtainCharacters(BlockState state) {
+        return getObtainableCharacters(state) != null;
+    }
+
+    @Nullable
+    public static String getObtainableCharacters(BlockState state) {
+        if(state.isAir()){
+            return null;
+        }
+        Item blockItem = state.getBlock().asItem();
+        if(blockItem == Items.AIR){
+            return null;
+        }
+        String blockName = ModUtils.modifyName(new ItemStack(blockItem));
+        return blockName == null || blockName.isEmpty() ? null : blockName;
     }
 }

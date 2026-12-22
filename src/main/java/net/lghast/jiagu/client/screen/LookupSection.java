@@ -20,4 +20,8 @@ public enum LookupSection {
     public String getDisplayName() {
         return Component.translatable(displayName).getString();
     }
+
+    public String getTranslationKey() {
+        return displayName;
+    }
 }
